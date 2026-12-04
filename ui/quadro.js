@@ -1,0 +1,3148 @@
+"use strict";
+// ======================================================================
+// Nissin Whiteboard: lista de quadros e o quadro branco em páginas A4.
+// Usa os utilitários de app.js ($, esc, invoke, avisar, abrirModal...) só
+// dentro das funções, porque este arquivo é carregado antes dele.
+// ======================================================================
+const Quadros = (() => {
+  const F = window.Formas;
+  const URL_ARQ = "http://quadro.localhost";
+  const ANDROID = /Android/i.test(navigator.userAgent);
+
+  // ---------------------------------------------------------------- ícones
+  const IC = {
+    selecionar: '<path d="M5 3l14 8-6.2 1.8L11 19z"/>',
+    caneta: '<path d="M4 20l1.2-4.8L16 4.4a2 2 0 0 1 2.8 0l.8.8a2 2 0 0 1 0 2.8L8.8 18.8z"/><path d="M14 6.5l3.5 3.5"/>',
+    marca: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
+    borracha: '<path d="M8.5 20H20"/><path d="M4.6 14.6 13.4 5.8a2 2 0 0 1 2.8 0l3.4 3.4a2 2 0 0 1 0 2.8L11.8 20H8.6l-4-4a1 1 0 0 1 0-1.4z"/><path d="m9 10.5 5.5 5.5"/>',
+    laser: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+    formas: '<rect x="3" y="11" width="9" height="9" rx="1.5"/><circle cx="16.5" cy="7.5" r="4.5"/>',
+    texto: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
+    nota: '<path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/>',
+    conector: '<circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7 16 17 8"/>',
+    mao: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7l-2.6-4a1.5 1.5 0 0 1 2.5-1.7L8 15"/>',
+    inserir: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+    desfazer: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    refazer: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+    voltar: '<path d="m15 6-6 6 6 6"/>',
+    exportar: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    cenas: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+    fundo: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+    ajuda: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17v.01"/>',
+    travar: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    destravar: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+    duplicar: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    frente: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/>',
+    tras: '<rect x="4" y="4" width="11" height="11" rx="2"/><path d="M19 9v9a1 1 0 0 1-1 1H9"/>',
+    lixo: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+    preencher: '<path d="m5 13 7-7 6 6-7 7z"/><path d="M5 13h13"/><path d="M20 15s1.5 1.8 1.5 3a1.5 1.5 0 0 1-3 0c0-1.2 1.5-3 1.5-3z"/>',
+    mais: '<path d="M12 5v14M5 12h14"/>',
+    menos: '<path d="M5 12h14"/>',
+    lapis: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
+    pagMais: '<path d="M6 3h9l4 4v14H6z"/><path d="M12.5 10.5v6M9.5 13.5h6"/>',
+    pagMenos: '<path d="M6 3h9l4 4v14H6z"/><path d="M9.5 13.5h6"/>',
+    barras: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M8 15h13"/>',
+    fundoPreto: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>',
+    vazio: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21l4-4 4 4M7 10l3 3 3-2 4 3"/>',
+  };
+  const svg = (nome, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${extra}>${IC[nome] || ""}</svg>`;
+
+  // ------------------------------------------------------------ constantes
+  const CORES = [
+    { c: "auto", n: "Tinta (preto no fundo claro, branco no escuro)" },
+    { c: "#13315c", n: "Azul-marinho" },
+    { c: "#2563eb", n: "Azul" },
+    { c: "#dc2626", n: "Vermelho" },
+    { c: "#16a34a", n: "Verde" },
+    { c: "#d4a537", n: "Dourado" },
+    { c: "#7c3aed", n: "Roxo" },
+    { c: "#ea580c", n: "Laranja" },
+    { c: "#64748b", n: "Cinza" },
+  ];
+  const CORES_MARCA = ["#facc15", "#4ade80", "#f472b6", "#60a5fa", "#fb923c", "#c084fc"];
+  const CORES_NOTA = ["#fde68a", "#fbcfe8", "#bfdbfe", "#bbf7d0", "#fed7aa", "#ddd6fe"];
+  const LARGURAS = { caneta: [1.5, 3, 5, 9], marca: [12, 20, 32], borracha: [10, 22, 44], forma: [1.5, 3, 5, 9] };
+  const FERRAMENTAS = [
+    { id: "selecionar", nome: "Selecionar", tecla: "V" },
+    { id: "mao", nome: "Mover a tela", tecla: "M" },
+    { id: "caneta", nome: "Caneta", tecla: "P" },
+    { id: "marca", nome: "Marca-texto", tecla: "H" },
+    { id: "borracha", nome: "Borracha", tecla: "E" },
+    { id: "laser", nome: "Caneta laser", tecla: "L" },
+    { id: "formas", nome: "Formas", tecla: "S" },
+    { id: "texto", nome: "Texto", tecla: "T" },
+    { id: "nota", nome: "Nota adesiva", tecla: "N" },
+    { id: "conector", nome: "Conector", tecla: "C" },
+  ];
+  // Atalhos de uma tecla que dá para trocar em Configurações.
+  const ACOES_TECLA = [
+    { id: "selecionar", nome: "Selecionar", padrao: "v" },
+    { id: "mao", nome: "Mover a tela", padrao: "m" },
+    { id: "caneta", nome: "Caneta", padrao: "p" },
+    { id: "marca", nome: "Marca-texto", padrao: "h" },
+    { id: "borracha", nome: "Borracha", padrao: "e" },
+    { id: "laser", nome: "Caneta laser", padrao: "l" },
+    { id: "formas", nome: "Formas", padrao: "s" },
+    { id: "texto", nome: "Texto", padrao: "t" },
+    { id: "nota", nome: "Nota adesiva", padrao: "n" },
+    { id: "conector", nome: "Conector", padrao: "c" },
+    { id: "estilo", nome: "Linha contínua / tracejada / pontilhada", padrao: "d" },
+    { id: "inserir", nome: "Inserir PDF ou imagem", padrao: "i" },
+  ];
+  // Teclas que já têm outra função fixa no quadro (cores, zoom, ajuda, ordem...).
+  const TECLA_VALIDA = /^[\p{L}0,.;\/'\\`]$/u;
+  const teclaLivre = (k) => TECLA_VALIDA.test(k);
+  const atalhos = (() => {
+    let salvo = {};
+    try { salvo = JSON.parse(localStorage.getItem("quadro.atalhos") || "{}"); } catch { /* usa o padrão */ }
+    const r = {};
+    const usadas = new Set();
+    for (const a of ACOES_TECLA) {
+      const k = typeof salvo[a.id] === "string" ? salvo[a.id].toLowerCase() : "";
+      r[a.id] = teclaLivre(k) && !usadas.has(k) ? k : a.padrao;
+      usadas.add(r[a.id]);
+    }
+    // Se o padrão de alguma ação colidir com uma tecla salva de outra, volta tudo ao padrão.
+    if (usadas.size !== ACOES_TECLA.length) for (const a of ACOES_TECLA) r[a.id] = a.padrao;
+    return r;
+  })();
+  const gravarAtalhos = () => localStorage.setItem("quadro.atalhos", JSON.stringify(atalhos));
+  const nomeTecla = (k) => (k || "").toUpperCase();
+  const teclaDe = (id) => nomeTecla(atalhos[id]);
+
+  // Configurações gerais dos quadros (tema claro/escuro e fundo preto dos PDFs).
+  const config = Object.assign(
+    { tema: "escuro", pdfPreto: true, pressao: false },
+    (() => {
+      try { return JSON.parse(localStorage.getItem("quadro.config") || "{}"); } catch { return {}; }
+    })()
+  );
+  const gravarConfig = () => localStorage.setItem("quadro.config", JSON.stringify(config));
+
+  const ZOOM_MIN = 0.15, ZOOM_MAX = 8;
+  // Páginas A4 em pé (em px de tela a 100%, igual às páginas de PDF), uma embaixo da outra.
+  const PAG_W = 794, PAG_H = 1123, PAG_VAO = 28, PAG_PASSO = PAG_H + PAG_VAO;
+  const FONTE = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+  const ESPERA_FORMA = 550; // ms parado no fim do traço para virar forma
+  // Laser: os traços ficam inteiros enquanto você desenha e somem juntos
+  // LASER_ESPERA ms depois de levantar a caneta (esmaecendo em LASER_SUMIR ms).
+  const LASER_ESPERA = 3000, LASER_SUMIR = 700;
+
+  // ---------------------------------------------------------------- estado
+  const lista = { itens: null, busca: "" };
+  let ed = null; // editor aberto
+  let ouvindoArquivos = false;
+
+  /** Preferências das ferramentas (lembradas entre quadros). */
+  const pref = Object.assign(
+    {
+      caneta: { cor: "auto", larg: 3, estilo: "continuo" },
+      marca: { cor: "#facc15", larg: 20 },
+      borracha: { modo: "parcial", larg: 22 },
+      texto: { cor: "auto", tam: 28 },
+      nota: { cor: "#fde68a" },
+      conector: { cor: "auto", larg: 2.5 },
+      formas: { item: "retangulo", larg: 3, cor: "auto", estilo: "continuo" },
+      reconhecer: "segurar", // segurar | soltar | nao
+    },
+    (() => {
+      try { return JSON.parse(localStorage.getItem("quadro.pref") || "{}"); } catch { return {}; }
+    })()
+  );
+  const gravarPref = () => localStorage.setItem("quadro.pref", JSON.stringify(pref));
+
+  // ------------------------------------------------------------ utilitários
+  const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
+  const escuro = () => ed && ed.doc.fundo.tema === "escuro";
+  const tinta = () => (escuro() ? "#eef2f8" : "#1b1e2a");
+  const cor = (c) => (c === "auto" || !c ? tinta() : c);
+  const medidor = document.createElement("canvas").getContext("2d");
+  const fonte = (tam, peso = 400) => `${peso} ${tam}px ${FONTE}`;
+  const xyDe = (pts) => { const o = []; for (let i = 0; i < pts.length; i += 3) o.push(pts[i], pts[i + 1]); return o; };
+  const unir = (a, b) => {
+    if (!a) return b;
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  };
+  const cruzam = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+
+  // Estilo da linha: contínuo, tracejado ou pontilhado.
+  const ESTILOS = ["continuo", "tracejado", "pontilhado"];
+  const NOMES_ESTILO = { continuo: "Contínuo", tracejado: "Tracejado", pontilhado: "Pontilhado" };
+  const proximoEstilo = (e) => ESTILOS[(ESTILOS.indexOf(e || "continuo") + 1) % ESTILOS.length];
+  function tracos(estilo, larg) {
+    if (estilo === "tracejado") return [larg * 3 + 2, larg * 2 + 3];
+    if (estilo === "pontilhado") return [0.1, larg * 2.2 + 1.5];
+    return [];
+  }
+  const comEstilo = (obj, estilo) => {
+    const o = { ...obj };
+    if (estilo && estilo !== "continuo") o.estilo = estilo;
+    else delete o.estilo;
+    return o;
+  };
+  const SVG_ESTILO = {
+    continuo: '<path d="M4 12h16"/>',
+    tracejado: '<path d="M3 12h4M10 12h4M17 12h4"/>',
+    pontilhado: '<path d="M4 12h.01M9 12h.01M14 12h.01M19 12h.01" stroke-width="3"/>',
+  };
+  const iconeEstilo = (e) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${SVG_ESTILO[e || "continuo"]}</svg>`;
+
+  // Caches por elemento (os elementos são imutáveis: mudar = criar outro objeto).
+  const CACHE = new WeakMap();
+  function cache(el) {
+    let c = CACHE.get(el);
+    if (!c) CACHE.set(el, (c = {}));
+    return c;
+  }
+
+  // ======================================================================
+  // Geometria dos elementos
+  // ======================================================================
+  function partesDe(el) {
+    const c = cache(el);
+    return c.partes || (c.partes = F.partes(el.g, el.larg));
+  }
+
+  /** Quebra o texto em linhas que cabem em `largura` (0 = sem quebra). */
+  function linhas(txt, tam, largura, peso = 400) {
+    medidor.font = fonte(tam, peso);
+    const out = [];
+    for (const par of String(txt || "").split("\n")) {
+      if (!largura) { out.push(par); continue; }
+      let atual = "";
+      for (const palavra of par.split(/(\s+)/)) {
+        const tentativa = atual + palavra;
+        if (atual && medidor.measureText(tentativa).width > largura) {
+          out.push(atual.trimEnd());
+          atual = palavra.trimStart();
+        } else {
+          atual = tentativa;
+        }
+      }
+      out.push(atual);
+    }
+    return out;
+  }
+
+  function caixa(el) {
+    if (el.t === "conector") {
+      const p = pontasConector(el);
+      if (!p) return { x: 0, y: 0, w: 0, h: 0 };
+      return { x: Math.min(p[0], p[2]) - 8, y: Math.min(p[1], p[3]) - 8, w: Math.abs(p[2] - p[0]) + 16, h: Math.abs(p[3] - p[1]) + 16 };
+    }
+    const c = cache(el);
+    if (c.caixa) return c.caixa;
+    let b;
+    switch (el.t) {
+      case "traco": {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (let i = 0; i < el.pts.length; i += 3) {
+          const x = el.pts[i], y = el.pts[i + 1];
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+        const m = el.larg * (el.pr ? 0.7 : 0.5);
+        b = { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
+        break;
+      }
+      case "forma": {
+        const k = F.caixaPartes(partesDe(el));
+        const m = el.larg / 2 + 1;
+        b = { x: k.x - m, y: k.y - m, w: k.w + 2 * m, h: k.h + 2 * m };
+        break;
+      }
+      case "texto": {
+        const ls = linhas(el.txt, el.tam, 0);
+        medidor.font = fonte(el.tam);
+        const w = Math.max(el.tam * 0.6, ...ls.map((l) => medidor.measureText(l).width));
+        b = { x: el.x, y: el.y, w, h: ls.length * el.tam * 1.3 };
+        break;
+      }
+      default:
+        b = { x: el.x, y: el.y, w: el.w, h: el.h };
+    }
+    return (c.caixa = b);
+  }
+
+  function mapaIds() {
+    if (ed.mapaEls !== ed.doc.els) {
+      ed.mapa = new Map(ed.doc.els.map((e) => [e.id, e]));
+      ed.mapaEls = ed.doc.els;
+    }
+    return ed.mapa;
+  }
+
+  /** Ponto onde a reta do centro de `b` até `alvo` sai da caixa. */
+  function naBorda(b, alvo, folga) {
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const dx = alvo.x - cx, dy = alvo.y - cy;
+    if (!dx && !dy) return { x: cx, y: cy };
+    const s = Math.min(Math.abs(dx) > 1e-9 ? b.w / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-9 ? b.h / 2 / Math.abs(dy) : Infinity);
+    const L = Math.hypot(dx, dy);
+    return { x: cx + dx * s + (dx / L) * folga, y: cy + dy * s + (dy / L) * folga };
+  }
+
+  function pontasConector(el, mapa = mapaIds()) {
+    const a = mapa.get(el.de), b = mapa.get(el.para);
+    if (!a || !b) return null;
+    const ba = caixa(a), bb = caixa(b);
+    const ca = { x: ba.x + ba.w / 2, y: ba.y + ba.h / 2 }, cb = { x: bb.x + bb.w / 2, y: bb.y + bb.h / 2 };
+    const p1 = naBorda(ba, cb, 6), p2 = naBorda(bb, ca, 6);
+    return [p1.x, p1.y, p2.x, p2.y];
+  }
+
+  // ------------------------------------------------------------- caminhos
+  /** Traço de largura fixa, suavizado com curvas pelos pontos médios. */
+  function caminhoLinha(pts) {
+    const p = new Path2D();
+    const n = pts.length / 3;
+    p.moveTo(pts[0], pts[1]);
+    if (n < 3) {
+      p.lineTo(pts[pts.length - 3], pts[pts.length - 2]);
+      return p;
+    }
+    for (let i = 1; i < n - 1; i++) {
+      const x = pts[i * 3], y = pts[i * 3 + 1];
+      const nx = pts[i * 3 + 3], ny = pts[i * 3 + 4];
+      p.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
+    }
+    p.lineTo(pts[(n - 1) * 3], pts[(n - 1) * 3 + 1]);
+    return p;
+  }
+
+  const raioPressao = (larg, p) => (larg / 2) * (0.3 + 1.05 * p);
+
+  /** Traço com pressão: união de "cápsulas" entre pontos seguidos (todas no mesmo sentido). */
+  function caminhoPressao(pts, larg) {
+    const p = new Path2D();
+    const n = pts.length / 3;
+    if (n === 1) {
+      p.arc(pts[0], pts[1], raioPressao(larg, pts[2]), 0, Math.PI * 2);
+      return p;
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const x1 = pts[i * 3], y1 = pts[i * 3 + 1], r1 = raioPressao(larg, pts[i * 3 + 2]);
+      const x2 = pts[i * 3 + 3], y2 = pts[i * 3 + 4], r2 = raioPressao(larg, pts[i * 3 + 5]);
+      const a = Math.atan2(y2 - y1, x2 - x1);
+      const nx = -Math.sin(a), ny = Math.cos(a);
+      p.moveTo(x1 + nx * r1, y1 + ny * r1);
+      p.lineTo(x2 + nx * r2, y2 + ny * r2);
+      p.arc(x2, y2, r2, a + Math.PI / 2, a - Math.PI / 2, true);
+      p.lineTo(x1 - nx * r1, y1 - ny * r1);
+      p.arc(x1, y1, r1, a - Math.PI / 2, a + Math.PI / 2, true);
+      p.closePath();
+    }
+    return p;
+  }
+
+  function caminhoTraco(el) {
+    const c = cache(el);
+    if (!c.caminho) c.caminho = el.pr && !el.marca && !el.estilo ? caminhoPressao(el.pts, el.larg) : caminhoLinha(el.pts);
+    return c.caminho;
+  }
+
+  function caminhoParte(parte) {
+    const p = new Path2D();
+    const pts = parte.pts;
+    p.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]);
+    if (parte.fechado) p.closePath();
+    return p;
+  }
+
+  // ======================================================================
+  // Desenho dos elementos
+  // ======================================================================
+  function desenharTextoEm(ctx, ls, x, y, tam, alinhar, corTexto, peso = 400) {
+    ctx.font = fonte(tam, peso);
+    ctx.fillStyle = corTexto;
+    ctx.textBaseline = "top";
+    ctx.textAlign = alinhar;
+    ls.forEach((l, i) => ctx.fillText(l, x, y + i * tam * 1.3 + tam * 0.1));
+    ctx.textAlign = "left";
+  }
+
+  function desenharEl(ctx, el, z) {
+    if (ed && ed.editando && ed.editando.id === el.id && el.t !== "forma") return;
+    switch (el.t) {
+      case "traco": {
+        const caminho = caminhoTraco(el);
+        ctx.save();
+        if (el.marca) {
+          ctx.globalAlpha = escuro() ? 0.45 : 0.4;
+          if (!escuro()) ctx.globalCompositeOperation = "multiply";
+          ctx.strokeStyle = el.cor;
+          ctx.lineWidth = el.larg;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.stroke(caminho);
+        } else if (el.pr && !el.estilo) {
+          ctx.fillStyle = cor(el.cor);
+          ctx.fill(caminho, "nonzero");
+        } else {
+          // Tracejado/pontilhado: largura fixa (o tracejado não funciona no traço com pressão).
+          ctx.strokeStyle = cor(el.cor);
+          ctx.lineWidth = el.larg;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.setLineDash(tracos(el.estilo, el.larg));
+          ctx.stroke(caminho);
+        }
+        ctx.restore();
+        break;
+      }
+      case "forma": {
+        const ps = partesDe(el);
+        const c = cache(el);
+        if (!c.caminhos) c.caminhos = ps.map(caminhoParte);
+        const k = cor(el.cor);
+        ctx.save();
+        if (el.preench) {
+          const i = ps.findIndex((p) => p.fechado && !p.cheio);
+          if (i >= 0) {
+            ctx.fillStyle = k;
+            ctx.globalAlpha = el.preench === 2 ? 1 : 0.18;
+            ctx.fill(c.caminhos[i]);
+            ctx.globalAlpha = 1;
+          }
+        }
+        ctx.strokeStyle = k;
+        ctx.fillStyle = k;
+        ctx.lineWidth = el.larg;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ps.forEach((p, i) => {
+          if (p.cheio) {
+            ctx.setLineDash([]);
+            ctx.fill(c.caminhos[i]);
+            ctx.stroke(c.caminhos[i]);
+            return;
+          }
+          ctx.setLineDash(p.trac ? [el.larg * 2.6 + 3, el.larg * 2.4 + 4] : tracos(el.estilo, el.larg));
+          ctx.stroke(c.caminhos[i]);
+        });
+        ctx.restore();
+        if (el.txt && !(ed && ed.editando && ed.editando.id === el.id)) {
+          const b = caixa(el);
+          const tam = el.tam || 22;
+          const ls = linhas(el.txt, tam, b.w * 0.8, 500);
+          const corTexto = el.preench === 2 ? (escuro() ? "#0b1a30" : "#ffffff") : k;
+          desenharTextoEm(ctx, ls, b.x + b.w / 2, b.y + b.h / 2 - (ls.length * tam * 1.3) / 2, tam, "center", corTexto, 500);
+        }
+        break;
+      }
+      case "texto": {
+        desenharTextoEm(ctx, linhas(el.txt, el.tam, 0), el.x, el.y, el.tam, "left", cor(el.cor));
+        break;
+      }
+      case "nota": {
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,.22)";
+        ctx.shadowBlur = 14 * z;
+        ctx.shadowOffsetY = 4 * z;
+        ctx.fillStyle = el.cor;
+        ctx.beginPath();
+        ctx.roundRect(el.x, el.y, el.w, el.h, 6);
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(el.x, el.y, el.w, el.h);
+        ctx.clip();
+        const tam = el.tam || 20;
+        desenharTextoEm(ctx, linhas(el.txt, tam, el.w - 28), el.x + 14, el.y + 14, tam, "left", "#1f2937");
+        ctx.restore();
+        break;
+      }
+      case "imagem": {
+        const img = imagem(el.arq);
+        if (el.pdf) {
+          ctx.save();
+          ctx.shadowColor = "rgba(0,0,0,.18)";
+          ctx.shadowBlur = 10 * z;
+          ctx.shadowOffsetY = 2 * z;
+          ctx.fillStyle = el.escuro ? "#000000" : "#ffffff";
+          ctx.fillRect(el.x, el.y, el.w, el.h);
+          ctx.restore();
+        }
+        if (img.complete && img.naturalWidth) {
+          if (el.escuro) {
+            // Fundo preto: inverte o brilho e gira o matiz de volta, então as cores continuam as mesmas.
+            ctx.save();
+            ctx.filter = "invert(1) hue-rotate(180deg)";
+            ctx.drawImage(img, el.x, el.y, el.w, el.h);
+            ctx.restore();
+          } else {
+            ctx.drawImage(img, el.x, el.y, el.w, el.h);
+          }
+        } else if (!el.pdf) {
+          ctx.fillStyle = escuro() ? "#1c2a40" : "#e9edf3";
+          ctx.fillRect(el.x, el.y, el.w, el.h);
+        }
+        break;
+      }
+      case "conector": {
+        const p = pontasConector(el);
+        if (!p) break;
+        const ps = F.partes({ k: "linha", pts: p, s: el.s ?? 1 }, el.larg);
+        const k = cor(el.cor);
+        ctx.save();
+        ctx.strokeStyle = k;
+        ctx.fillStyle = k;
+        ctx.lineWidth = el.larg;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        for (const parte of ps) {
+          const c = caminhoParte(parte);
+          if (parte.cheio) {
+            ctx.setLineDash([]);
+            ctx.fill(c);
+          } else {
+            ctx.setLineDash(tracos(el.estilo, el.larg));
+          }
+          ctx.stroke(c);
+        }
+        ctx.restore();
+        break;
+      }
+    }
+  }
+
+  /** Imagens dos quadros, carregadas uma vez (com CORS, para exportar o quadro). */
+  const IMAGENS = new Map();
+  function imagem(arq, quadro = ed && ed.id) {
+    const chave = `${quadro}/${arq}`;
+    let img = IMAGENS.get(chave);
+    if (!img) {
+      img = new Image();
+      img.crossOrigin = "anonymous";
+      img.decoding = "async";
+      img.onload = () => pedirBase();
+      img.src = `${URL_ARQ}/${quadro}/${encodeURIComponent(arq)}`;
+      IMAGENS.set(chave, img);
+    }
+    return img;
+  }
+
+  // ======================================================================
+  // Câmera e coordenadas
+  // ======================================================================
+  const mundo = (sx, sy) => ({ x: sx / ed.cam.z + ed.cam.x, y: sy / ed.cam.z + ed.cam.y });
+  const naTela = (wx, wy) => ({ x: (wx - ed.cam.x) * ed.cam.z, y: (wy - ed.cam.y) * ed.cam.z });
+
+  function visivel() {
+    const z = ed.cam.z;
+    return { x: ed.cam.x, y: ed.cam.y, w: ed.w / z, h: ed.h / z };
+  }
+
+  function zoomEm(fator, sx = ed.w / 2, sy = ed.h / 2) {
+    const p = mundo(sx, sy);
+    ed.cam.z = limitar(ed.cam.z * fator, ZOOM_MIN, ZOOM_MAX);
+    ed.cam.x = p.x - sx / ed.cam.z;
+    ed.cam.y = p.y - sy / ed.cam.z;
+    camMudou();
+  }
+
+  function definirZoom(z) {
+    zoomEm(z / ed.cam.z);
+  }
+
+  function enquadrar(b, margem = 60) {
+    if (!b || !b.w || !b.h) {
+      ed.cam = { x: -ed.w / 2, y: -ed.h / 2, z: 1 };
+      camMudou();
+      return;
+    }
+    const z = limitar(Math.min((ed.w - 2 * margem) / b.w, (ed.h - 2 * margem) / b.h), ZOOM_MIN, 2);
+    ed.cam = { z, x: b.x + b.w / 2 - ed.w / 2 / z, y: b.y + b.h / 2 - ed.h / 2 / z };
+    camMudou();
+  }
+
+  const caixaDe = (els) => els.reduce((b, e) => unir(b, caixa(e)), null);
+
+  /** Não deixa a tela sair das páginas: começa no topo, não passa da última página nem dos lados. */
+  function prenderCamera() {
+    const n = numPaginas(ed.doc.els, ed.doc.paginas);
+    let x0 = 0, x1 = PAG_W;
+    const b = caixaDe(ed.doc.els);
+    if (b) { x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + b.w); } // conteúdo que sobra para os lados continua alcançável
+    const y0 = 0, y1 = n * PAG_PASSO - PAG_VAO;
+    const m = 40 / ed.cam.z, vw = ed.w / ed.cam.z, vh = ed.h / ed.cam.z;
+    if (vw >= x1 - x0 + 2 * m) ed.cam.x = (x0 + x1) / 2 - vw / 2;
+    else ed.cam.x = limitar(ed.cam.x, x0 - m, x1 + m - vw);
+    if (vh >= y1 - y0 + 2 * m) ed.cam.y = y0 - m;
+    else ed.cam.y = limitar(ed.cam.y, y0 - m, y1 + m - vh);
+  }
+
+  /** Vista inicial: topo da primeira página, ocupando bem a largura da tela. */
+  function inicioPaginas() {
+    // Celular: a página ocupa quase toda a largura; no PC e no tablet sobra espaço para as barras.
+    const z = limitar((ed.w - (ed.w < 760 ? 60 : 220)) / PAG_W, 0.3, 1.4);
+    ed.cam = { z, x: PAG_W / 2 - ed.w / 2 / z, y: -40 / z };
+  }
+
+  /** Quadros antigos (infinitos): o conteúdo vai para a primeira página; PDFs encaixam nas páginas. */
+  function converterParaPaginas(els) {
+    if (!els.length) return els;
+    const b = caixaDe(els);
+    const pdf = els.filter((e) => e.pdf).sort((a, c) => a.y - c.y)[0];
+    let dx, dy;
+    if (pdf) {
+      dx = (PAG_W - pdf.w) / 2 - pdf.x;
+      dy = -pdf.y;
+    } else {
+      dx = (b.w <= PAG_W - 80 ? 40 : Math.max(0, (PAG_W - b.w) / 2)) - b.x;
+      dy = 40 - b.y;
+    }
+    const topo = b.y + dy;
+    if (topo < 0) dy += Math.ceil(-topo / PAG_PASSO) * PAG_PASSO;
+    return els.map((e) => (e.t === "conector" ? e : moverEl(e, dx, dy)));
+  }
+
+  function camMudou() {
+    prenderCamera();
+    pedirBase();
+    pedirSobre();
+    posicionarContexto();
+    const z = ed.raiz.querySelector("[data-zoom]");
+    if (z) z.textContent = `${Math.round(ed.cam.z * 100)}%`;
+    ed.camSuja = true;
+    agendarSalvar(1500);
+  }
+
+  // ======================================================================
+  // Quadro: desenho das camadas
+  // ======================================================================
+  function pedirBase() {
+    if (!ed) return;
+    ed.sujoBase = true;
+    agendarQuadro();
+  }
+  function pedirSobre() {
+    if (!ed) return;
+    ed.sujoSobre = true;
+    agendarQuadro();
+  }
+  function agendarQuadro() {
+    if (ed.raf) return;
+    ed.raf = requestAnimationFrame(() => {
+      if (!ed) return;
+      ed.raf = 0;
+      if (ed.sujoBase) { ed.sujoBase = false; desenharBase(); }
+      if (ed.sujoSobre || ed.laser.length) { ed.sujoSobre = false; desenharSobre(); }
+      if (ed.laser.length) agendarQuadro();
+    });
+  }
+
+  function corFundo(tema) {
+    return tema === "escuro" ? "#0d1a2d" : "#fcfcfa";
+  }
+
+  /** Quantas páginas o quadro tem: as criadas pelo botão (ou pelo PDF), e sempre até a última com conteúdo. */
+  function numPaginas(els, criadas) {
+    let fim = -Infinity;
+    for (const el of els) {
+      const b = caixa(el);
+      if (b.w || b.h) fim = Math.max(fim, b.y + b.h);
+    }
+    const ultima = fim === -Infinity ? -1 : Math.floor(Math.max(0, fim - 1) / PAG_PASSO);
+    return Math.max(1, criadas || 1, ultima + 1);
+  }
+
+  /** Página de um elemento: a que contém o centro dele. */
+  function paginaDe(el) {
+    const b = caixa(el);
+    return Math.floor((b.y + b.h / 2) / PAG_PASSO);
+  }
+  function paginaTemConteudo(i) {
+    return ed.doc.els.some((el) => paginaDe(el) === i);
+  }
+  /** Página que está no meio da tela. */
+  function paginaAtual() {
+    const n = numPaginas(ed.doc.els, ed.doc.paginas);
+    return limitar(Math.floor((ed.cam.y + ed.h / 2 / ed.cam.z) / PAG_PASSO), 0, n - 1);
+  }
+  function irParaPagina(i) {
+    ed.cam.y = i * PAG_PASSO - 40 / ed.cam.z;
+    camMudou();
+  }
+
+  /** Nova página em branco depois da que está na tela; as de baixo descem. */
+  function adicionarPagina() {
+    const n = numPaginas(ed.doc.els, ed.doc.paginas), p = paginaAtual();
+    const novos = ed.doc.els.map((el) => (paginaDe(el) > p ? moverEl(el, 0, PAG_PASSO) : el));
+    aplicar(novos, n + 1);
+    irParaPagina(p + 1);
+    avisar(`Página ${p + 2} adicionada`);
+  }
+
+  /** Apaga a página que está na tela, com o que estiver nela; as de baixo sobem. */
+  function apagarPagina() {
+    const n = numPaginas(ed.doc.els, ed.doc.paginas), p = paginaAtual();
+    if (n === 1 && !ed.doc.els.length) {
+      avisar("O quadro precisa de pelo menos uma página");
+      return;
+    }
+    const novos = [];
+    for (const el of ed.doc.els) {
+      const pg = paginaDe(el);
+      if (pg === p) continue;
+      novos.push(pg > p ? moverEl(el, 0, -PAG_PASSO) : el);
+    }
+    aplicar(novos, Math.max(1, n - 1));
+    irParaPagina(Math.min(p, Math.max(1, n - 1) - 1));
+    avisar(n === 1 ? "Página limpa (Ctrl+Z desfaz)" : `Página ${p + 1} apagada (Ctrl+Z desfaz)`);
+  }
+
+  /** Mesa (fora das páginas) e as páginas com o padrão do fundo. */
+  function desenharFundo(ctx, w, h, cam, fundo, nPag) {
+    const escuroF = fundo.tema === "escuro";
+    ctx.fillStyle = escuroF ? "#060d18" : "#dfe3ea";
+    ctx.fillRect(0, 0, w, h);
+    const z = cam.z;
+    for (let i = 0; i < nPag; i++) {
+      const x = (0 - cam.x) * z, y = (i * PAG_PASSO - cam.y) * z, pw = PAG_W * z, ph = PAG_H * z;
+      if (y > h || y + ph < 0 || x > w || x + pw < 0) continue;
+      ctx.fillStyle = escuroF ? "rgba(0,0,0,.45)" : "rgba(20,30,50,.14)";
+      ctx.fillRect(x + 2, y + 3, pw, ph);
+      ctx.fillStyle = corFundo(fundo.tema);
+      ctx.fillRect(x, y, pw, ph);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, pw, ph);
+      ctx.clip();
+      desenharPadrao(ctx, w, h, cam, fundo);
+      ctx.restore();
+      ctx.strokeStyle = escuroF ? "rgba(148,170,205,.14)" : "rgba(30,50,90,.12)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(pw), Math.round(ph));
+      if (nPag > 1 && z > 0.25) {
+        ctx.fillStyle = escuroF ? "rgba(148,170,205,.45)" : "rgba(30,50,90,.4)";
+        ctx.font = `600 ${Math.round(limitar(11 * z, 9, 13))}px ${FONTE}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(`${i + 1} / ${nPag}`, x + pw / 2, y + ph - 8 * z);
+        ctx.textAlign = "start";
+        ctx.textBaseline = "alphabetic";
+      }
+    }
+  }
+
+  function desenharPadrao(ctx, w, h, cam, fundo) {
+    if (fundo.padrao === "liso") return;
+    const esc = fundo.tema === "escuro";
+    const base = fundo.padrao === "pautado" ? 32 : 24;
+    let passo = base * cam.z;
+    while (passo < 10) passo *= 4;
+    const ox = (((-cam.x * cam.z) % passo) + passo) % passo;
+    const oy = (((-cam.y * cam.z) % passo) + passo) % passo;
+    if (fundo.padrao === "pontos") {
+      ctx.fillStyle = esc ? "rgba(148,170,205,.28)" : "rgba(30,50,90,.2)";
+      const r = limitar(1.1 * Math.sqrt(cam.z), 0.8, 1.8);
+      for (let x = ox; x < w; x += passo) for (let y = oy; y < h; y += passo) ctx.fillRect(x - r / 2, y - r / 2, r, r);
+      return;
+    }
+    ctx.strokeStyle = esc ? "rgba(148,170,205,.13)" : "rgba(30,60,110,.1)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (fundo.padrao === "quadriculado") for (let x = ox; x < w; x += passo) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, h); }
+    for (let y = oy; y < h; y += passo) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(w, Math.round(y) + 0.5); }
+    ctx.stroke();
+  }
+
+  function desenharBase() {
+    const ctx = ed.ctxBase, dpr = ed.dpr, { x, y, z } = ed.cam;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    desenharFundo(ctx, ed.w, ed.h, ed.cam, ed.doc.fundo, numPaginas(ed.doc.els, ed.doc.paginas));
+    ctx.setTransform(dpr * z, 0, 0, dpr * z, -x * z * dpr, -y * z * dpr);
+    const v = visivel();
+    const ocultos = ed.g && ed.g.ocultos;
+    for (const el of ed.doc.els) {
+      if (ocultos && ocultos.has(el.id)) continue;
+      if (!cruzam(caixa(el), v)) continue;
+      desenharEl(ctx, el, z);
+    }
+  }
+
+  function desenharSobre() {
+    const ctx = ed.ctxSobre, dpr = ed.dpr, { x, y, z } = ed.cam;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, ed.w, ed.h);
+    const g = ed.g;
+    const noMundo = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, -x * z * dpr, -y * z * dpr);
+    const naTelaCtx = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (g && g.tipo === "traco") {
+      noMundo();
+      if (g.forma) {
+        desenharEl(ctx, comEstilo({ id: "_", t: "forma", g: g.forma, cor: g.cor, larg: g.larg }, g.estilo), z);
+      } else if (g.pts.length) {
+        desenharEl(ctx, comEstilo({ id: "_", t: "traco", pts: g.pts, cor: g.cor, larg: g.larg, pr: g.pr, marca: g.marca }, g.estilo), z);
+      }
+    }
+    if (g && g.tipo === "forma" && g.x1 !== undefined) {
+      noMundo();
+      desenharEl(ctx, comEstilo({ id: "_", t: "forma", g: gerarArrasto(g), cor: pref.formas.cor, larg: pref.formas.larg }, pref.formas.estilo), z);
+    }
+    if (g && g.tipo === "conector") {
+      noMundo();
+      const de = caixa(g.de);
+      const alvo = g.alvo ? caixa(g.alvo) : null;
+      const fim = alvo ? naBorda(alvo, { x: de.x + de.w / 2, y: de.y + de.h / 2 }, 6) : { x: g.x1, y: g.y1 };
+      const ini = naBorda(de, alvo ? { x: alvo.x + alvo.w / 2, y: alvo.y + alvo.h / 2 } : fim, 6);
+      const ps = F.partes({ k: "linha", pts: [ini.x, ini.y, fim.x, fim.y], s: 1 }, pref.conector.larg);
+      ctx.strokeStyle = ctx.fillStyle = cor(pref.conector.cor);
+      ctx.lineWidth = pref.conector.larg;
+      ctx.lineCap = "round";
+      for (const p of ps) { const c = caminhoParte(p); if (p.cheio) ctx.fill(c); ctx.stroke(c); }
+      if (alvo) contornoTela(ctx, alvo, "#3b82f6", false);
+    }
+
+    // Seleção
+    naTelaCtx();
+    const sel = selecionados();
+    if (sel.length) {
+      if (sel.length > 1) for (const el of sel) contornoTela(ctx, caixa(el), "rgba(59,130,246,.55)", false);
+      const b = caixaDe(sel);
+      const travado = sel.every((e) => e.trav);
+      contornoTela(ctx, b, travado ? "#94a3b8" : "#3b82f6", travado);
+      if (!travado && !ed.editando) for (const a of alcas(b, giravel(sel))) {
+        if (a.id === "rot") {
+          // Alça de girar: bolinha com seta circular, ligada à borda de baixo.
+          ctx.strokeStyle = "#3b82f6";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y - 26);
+          ctx.lineTo(a.x, a.y - 8);
+          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, 4, -Math.PI * 0.15, Math.PI * 1.35);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(a.x + 4.6, a.y - 3.6);
+          ctx.lineTo(a.x + 3.9, a.y - 0.4);
+          ctx.lineTo(a.x + 1.2, a.y - 2.2);
+          ctx.stroke();
+          continue;
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#3b82f6";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(a.x - 4.5, a.y - 4.5, 9, 9, 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    if (g && g.tipo === "laco") {
+      const a = naTela(g.x0, g.y0), b = naTela(g.x1, g.y1);
+      ctx.fillStyle = "rgba(59,130,246,.08)";
+      ctx.strokeStyle = "rgba(59,130,246,.8)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+      ctx.strokeRect(Math.min(a.x, b.x) + 0.5, Math.min(a.y, b.y) + 0.5, Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    }
+    if (ed.passando && ferramentaAtiva() === "conector" && !g) contornoTela(ctx, caixa(ed.passando), "rgba(59,130,246,.7)", false);
+
+    // Cursor da borracha
+    if (ed.ponteiro && (ferramentaAtiva() === "borracha" || (g && g.tipo === "borracha"))) {
+      const r = pref.borracha.larg / 2;
+      ctx.beginPath();
+      ctx.arc(ed.ponteiro.x, ed.ponteiro.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = escuro() ? "rgba(255,255,255,.12)" : "rgba(0,0,0,.06)";
+      ctx.fill();
+      ctx.strokeStyle = escuro() ? "rgba(255,255,255,.7)" : "rgba(0,0,0,.45)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // Caneta laser: os traços ficam enquanto você desenha e somem juntos
+    // alguns segundos depois de levantar a caneta (não ficam salvos).
+    if (ed.laser.length || (ed.ponteiro && ferramentaAtiva() === "laser")) {
+      const agora = performance.now();
+      let vida = 1;
+      if (ed.laserFim != null) vida = limitar(1 - (agora - ed.laserFim - LASER_ESPERA) / LASER_SUMIR, 0, 1);
+      if (vida <= 0) { ed.laser = []; ed.laserFim = null; }
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (const camada of [0, 1]) {
+        ctx.strokeStyle = camada ? `rgba(255,235,235,${vida})` : `rgba(255,40,40,${0.5 * vida})`;
+        ctx.lineWidth = camada ? 2.5 : 10;
+        for (const t of ed.laser) {
+          if (t.length < 2) continue;
+          ctx.beginPath();
+          const a = naTela(t[0].x, t[0].y);
+          ctx.moveTo(a.x, a.y);
+          for (let i = 1; i < t.length; i++) {
+            const b = naTela(t[i].x, t[i].y);
+            ctx.lineTo(b.x, b.y);
+          }
+          ctx.stroke();
+        }
+      }
+      if (ed.ponteiro && ferramentaAtiva() === "laser") {
+        const { x: px, y: py } = ed.ponteiro;
+        const grad = ctx.createRadialGradient(px, py, 0, px, py, 14);
+        grad.addColorStop(0, "rgba(255,60,60,.95)");
+        grad.addColorStop(0.35, "rgba(255,30,30,.55)");
+        grad.addColorStop(1, "rgba(255,0,0,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(px, py, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (ed.soltando) {
+      ctx.strokeStyle = "#d4a537";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 8]);
+      ctx.strokeRect(8, 8, ed.w - 16, ed.h - 16);
+      ctx.setLineDash([]);
+    }
+  }
+
+  function contornoTela(ctx, b, corLinha, tracejado) {
+    const a = naTela(b.x, b.y);
+    ctx.save();
+    ctx.setTransform(ed.dpr, 0, 0, ed.dpr, 0, 0);
+    ctx.strokeStyle = corLinha;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash(tracejado ? [5, 4] : []);
+    ctx.strokeRect(Math.round(a.x - 4) + 0.5, Math.round(a.y - 4) + 0.5, Math.round(b.w * ed.cam.z + 8), Math.round(b.h * ed.cam.z + 8));
+    ctx.restore();
+  }
+
+  /** Alças de redimensionar (em coordenadas da tela). */
+  /** Só dá para girar se houver traço ou forma na seleção (texto, nota e imagem apenas acompanham). */
+  const giravel = (sel) => sel.some((e) => !e.trav && (e.t === "traco" || e.t === "forma"));
+
+  function alcas(b, girar = false) {
+    const a = naTela(b.x, b.y);
+    const x0 = a.x - 4, y0 = a.y - 4, x1 = a.x + b.w * ed.cam.z + 4, y1 = a.y + b.h * ed.cam.z + 4;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    return [
+      ...(girar ? [{ id: "rot", x: mx, y: y1 + 26, cursor: "grab" }] : []),
+      { id: "nw", x: x0, y: y0, cursor: "nwse-resize" }, { id: "n", x: mx, y: y0, cursor: "ns-resize" },
+      { id: "ne", x: x1, y: y0, cursor: "nesw-resize" }, { id: "e", x: x1, y: my, cursor: "ew-resize" },
+      { id: "se", x: x1, y: y1, cursor: "nwse-resize" }, { id: "s", x: mx, y: y1, cursor: "ns-resize" },
+      { id: "sw", x: x0, y: y1, cursor: "nesw-resize" }, { id: "w", x: x0, y: my, cursor: "ew-resize" },
+    ];
+  }
+
+  function alcaEm(sx, sy) {
+    const sel = selecionados();
+    if (!sel.length || sel.every((e) => e.trav) || ed.editando) return null;
+    return alcas(caixaDe(sel), giravel(sel)).find((a) => Math.abs(a.x - sx) <= (a.id === "rot" ? 10 : 7) && Math.abs(a.y - sy) <= (a.id === "rot" ? 10 : 7)) || null;
+  }
+
+  // ======================================================================
+  // Acerto (clique em cima de um elemento)
+  // ======================================================================
+  function acerta(el, x, y, tol, soContorno = false) {
+    const b = caixa(el);
+    if (x < b.x - tol || x > b.x + b.w + tol || y < b.y - tol || y > b.y + b.h + tol) return false;
+    switch (el.t) {
+      case "traco":
+        return F.distPolilinha(xyDe(el.pts), false, x, y) <= el.larg * (el.pr ? 0.7 : 0.5) + tol;
+      case "forma": {
+        const ps = partesDe(el);
+        if (ps.some((p) => F.distPolilinha(p.pts, p.fechado, x, y) <= el.larg / 2 + tol)) return true;
+        if (soContorno && !el.preench) return false;
+        const area = ps.find((p) => p.fechado && !p.cheio);
+        return !!area && F.dentroPoligono(area.pts, x, y);
+      }
+      case "conector": {
+        const p = pontasConector(el);
+        return !!p && F.distSeg(x, y, p[0], p[1], p[2], p[3]) <= el.larg / 2 + tol;
+      }
+      default:
+        return true;
+    }
+  }
+
+  function elementoEm(x, y, { travados = true, sem = null } = {}) {
+    const tol = 6 / ed.cam.z;
+    const els = ed.doc.els;
+    for (let i = els.length - 1; i >= 0; i--) {
+      const el = els[i];
+      if (!travados && el.trav) continue;
+      if (sem && sem(el)) continue;
+      if (acerta(el, x, y, tol)) return el;
+    }
+    return null;
+  }
+
+  // ======================================================================
+  // Histórico e gravação
+  // ======================================================================
+  function selecionados() {
+    if (!ed.sel.size) return [];
+    return ed.doc.els.filter((e) => ed.sel.has(e.id));
+  }
+
+  /** Estado para desfazer: elementos e número de páginas. (Entradas que são só uma lista mantêm as páginas.) */
+  function estadoAtual() {
+    return { els: ed.doc.els, pag: ed.doc.paginas };
+  }
+  function restaurar(s) {
+    if (Array.isArray(s)) ed.doc.els = s;
+    else { ed.doc.els = s.els; ed.doc.paginas = s.pag; }
+  }
+
+  /** Troca a lista de elementos (e, se dado, o número de páginas) guardando o estado anterior para desfazer. */
+  function aplicar(novos, paginas) {
+    if (novos === ed.doc.els && (paginas === undefined || paginas === ed.doc.paginas)) return;
+    ed.hist.push(estadoAtual());
+    if (ed.hist.length > 300) ed.hist.shift();
+    ed.futuro = [];
+    ed.doc.els = novos;
+    if (paginas !== undefined) ed.doc.paginas = paginas;
+    alterou();
+  }
+
+  function alterou() {
+    ed.conteudoSujo = true;
+    ed.editado = true;
+    const ids = new Set(ed.doc.els.map((e) => e.id));
+    for (const id of [...ed.sel]) if (!ids.has(id)) ed.sel.delete(id);
+    pedirBase();
+    pedirSobre();
+    atualizarContexto();
+    atualizarBotoesHistorico();
+    agendarSalvar();
+  }
+
+  function desfazer() {
+    if (!ed.hist.length) return;
+    ed.futuro.push(estadoAtual());
+    restaurar(ed.hist.pop());
+    alterou();
+  }
+
+  function refazer() {
+    if (!ed.futuro.length) return;
+    ed.hist.push(estadoAtual());
+    restaurar(ed.futuro.pop());
+    alterou();
+  }
+
+  function atualizarBotoesHistorico() {
+    const d = ed.raiz.querySelector('[data-acao="desfazer"]'), r = ed.raiz.querySelector('[data-acao="refazer"]');
+    if (d) d.disabled = !ed.hist.length;
+    if (r) r.disabled = !ed.futuro.length;
+  }
+
+  function agendarSalvar(ms = 700) {
+    if (!ed) return;
+    ed.pendente = true;
+    estadoSalvo("Salvando…");
+    clearTimeout(ed.timerSalvar);
+    ed.timerSalvar = setTimeout(() => salvar(), ms);
+  }
+
+  function estadoSalvo(texto) {
+    const s = ed && ed.raiz.querySelector("[data-salvo]");
+    if (s) s.textContent = texto;
+  }
+
+  /** Textos do quadro e nomes dos PDFs, para a busca na lista. */
+  function textoBusca() {
+    const partes = new Set();
+    for (const el of ed.doc.els) {
+      if (el.txt) partes.add(el.txt.replace(/\s+/g, " ").trim());
+      if (el.pdf) partes.add(el.pdf);
+    }
+    return [...partes].join(" · ").slice(0, 20000);
+  }
+
+  async function salvar({ miniatura = false } = {}) {
+    if (!ed) return;
+    clearTimeout(ed.timerSalvar);
+    const e = ed;
+    if (!e.pendente && !miniatura) return;
+    e.pendente = false;
+    const editado = !!e.conteudoSujo;
+    e.conteudoSujo = false;
+    e.doc.cam = { ...e.cam };
+    const dados = JSON.stringify(e.doc);
+    let mini = "";
+    if (miniatura || Date.now() - e.ultimaMini > 30000) {
+      mini = gerarMiniatura(e);
+      e.ultimaMini = Date.now();
+    }
+    try {
+      await invoke("salvar_quadro", { id: e.id, dados, miniatura: mini, texto: textoBusca(), editado });
+      if (ed === e && !e.pendente) estadoSalvo("Salvo");
+    } catch (erro) {
+      e.pendente = true;
+      if (editado) e.conteudoSujo = true;
+      if (ed === e) estadoSalvo("Erro ao salvar");
+      avisar("Não foi possível salvar o quadro: " + erro, true);
+    }
+  }
+
+  // ======================================================================
+  // Exportar e miniatura
+  // ======================================================================
+  function renderizar(e, largura, altura, margem, escala) {
+    const els = e.doc.els;
+    const b = caixaDe(els) || { x: 0, y: 0, w: 1, h: 1 };
+    const z = escala || Math.min((largura - 2 * margem) / b.w, (altura - 2 * margem) / b.h, 1.5);
+    const W = largura || Math.ceil(b.w * z + 2 * margem), H = altura || Math.ceil(b.h * z + 2 * margem);
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    const cam = { z, x: b.x + b.w / 2 - W / 2 / z, y: b.y + b.h / 2 - H / 2 / z };
+    desenharFundo(ctx, W, H, cam, e.doc.fundo, numPaginas(e.doc.els, e.doc.paginas));
+    ctx.setTransform(z, 0, 0, z, -cam.x * z, -cam.y * z);
+    for (const el of els) desenharEl(ctx, el, z);
+    return canvas;
+  }
+
+  function gerarMiniatura(e) {
+    try {
+      if (!e.doc.els.length) return "";
+      return renderizar(e, 480, 300, 18).toDataURL("image/jpeg", 0.78);
+    } catch {
+      return "";
+    }
+  }
+
+  async function exportar() {
+    if (!ed.doc.els.length) {
+      avisar("O quadro está vazio.");
+      return;
+    }
+    const b = caixaDe(ed.doc.els);
+    const escala = Math.min(2, 8000 / Math.max(b.w, b.h));
+    let dados;
+    try {
+      dados = renderizar(ed, 0, 0, 40, escala).toDataURL("image/png").split(",")[1];
+    } catch (erro) {
+      avisar("Não foi possível gerar a imagem: " + erro, true);
+      return;
+    }
+    try {
+      const destino = await invoke("exportar_png", { nome: ed.nome, base64: dados });
+      if (destino) avisar(`Quadro exportado: ${destino}`);
+    } catch (erro) {
+      avisar(String(erro), true);
+    }
+  }
+
+  // ======================================================================
+  // Ferramentas
+  // ======================================================================
+  function ferramentaAtiva() {
+    if (ed.espaco) return "mao";
+    return ed.ferramenta;
+  }
+
+  function escolherFerramenta(id) {
+    if (!ed) return;
+    terminarEdicao();
+    if (id === "borracha" && ed.ferramenta === "borracha") {
+      pref.borracha.modo = pref.borracha.modo === "parcial" ? "objeto" : "parcial";
+      gravarPref();
+      avisar(pref.borracha.modo === "parcial" ? "Borracha: apaga só a parte do traço" : "Borracha: apaga o traço inteiro");
+    }
+    ed.ferramenta = id;
+    if (id !== "selecionar" && id !== "mao") ed.sel.clear();
+    ed.raiz.querySelectorAll("[data-ferramenta]").forEach((b) => b.classList.toggle("ativo", b.dataset.ferramenta === id));
+    atualizarCursor();
+    desenharOpcoes();
+    atualizarContexto();
+    pedirSobre();
+  }
+
+  function atualizarCursor(alca) {
+    const f = ferramentaAtiva();
+    const cursores = {
+      selecionar: "default", mao: ed.g && ed.g.tipo === "pan" ? "grabbing" : "grab", caneta: "crosshair", marca: "crosshair",
+      borracha: "none", laser: "none", formas: "crosshair", texto: "text", nota: "copy", conector: "crosshair",
+    };
+    ed.sobre.style.cursor = alca ? alca.cursor : cursores[f] || "default";
+  }
+
+  // ----------------------------------------------------- painel de opções
+  function botoesCores(lista, atual, attr) {
+    return lista
+      .map((item) => {
+        const c = typeof item === "string" ? item : item.c;
+        const nome = typeof item === "string" ? "" : item.n;
+        const fundo = c === "auto" ? "linear-gradient(135deg,#1b1e2a 50%,#eef2f8 50%)" : c;
+        return `<button class="qd-cor ${c === atual ? "ativo" : ""}" ${attr}="${c}" title="${esc(nome)}" style="background:${fundo}"></button>`;
+      })
+      .join("");
+  }
+
+  function botoesLarguras(lista, atual, attr, cheio = true) {
+    return lista
+      .map((l) => {
+        const d = Math.max(3, Math.min(18, cheio ? l * 1.1 : l / 2.2));
+        return `<button class="qd-larg ${l === atual ? "ativo" : ""}" ${attr}="${l}" title="Espessura ${l}"><span style="width:${d}px;height:${d}px"></span></button>`;
+      })
+      .join("");
+  }
+
+  function botoesEstilo(atual) {
+    return ESTILOS.map((e) => `<button class="qd-larg ${e === (atual || "continuo") ? "ativo" : ""}" data-estilo="${e}" title="${NOMES_ESTILO[e]} (${teclaDe("estilo")} alterna)">${iconeEstilo(e)}</button>`).join("");
+  }
+
+  function desenharOpcoes() {
+    const painel = ed.raiz.querySelector(".qd-opcoes");
+    const f = ed.ferramenta;
+    let html = "";
+    const sep = '<span class="qd-sep"></span>';
+    if (f === "caneta") {
+      html = botoesCores(CORES, pref.caneta.cor, "data-cor") + sep + botoesLarguras(LARGURAS.caneta, pref.caneta.larg, "data-larg") + sep +
+        botoesEstilo(pref.caneta.estilo) + sep +
+        `<button class="qd-chip" data-reconhecer title="Como as formas são reconhecidas">${{ segurar: "Formas: segure no fim", soltar: "Formas: sempre ao soltar", nao: "Formas: desligado" }[pref.reconhecer]}</button>`;
+    } else if (f === "marca") {
+      html = botoesCores(CORES_MARCA, pref.marca.cor, "data-cor") + sep + botoesLarguras(LARGURAS.marca, pref.marca.larg, "data-larg", false) +
+        '<span class="qd-dica">Segure no fim para deixar reto</span>';
+    } else if (f === "borracha") {
+      html = `<button class="qd-chip ${pref.borracha.modo === "parcial" ? "ativo" : ""}" data-modo="parcial">Parte do traço</button>
+        <button class="qd-chip ${pref.borracha.modo === "objeto" ? "ativo" : ""}" data-modo="objeto">Traço inteiro</button>` + sep +
+        botoesLarguras(LARGURAS.borracha, pref.borracha.larg, "data-larg", false);
+    } else if (f === "laser") {
+      html = '<span class="qd-dica">Aponte e desenhe: os traços somem 3 s depois que você levanta a caneta e não ficam salvos.</span>';
+    } else if (f === "formas") {
+      const grupos = {};
+      for (const item of F.BIBLIOTECA) (grupos[item.grupo] = grupos[item.grupo] || []).push(item);
+      html = `<div class="qd-biblioteca">${Object.entries(grupos)
+        .map(([g, itens]) => `<div class="qd-grupo"><small>${g}</small><div>${itens
+          .map((i) => `<button class="qd-forma ${pref.formas.item === i.id ? "ativo" : ""}" data-forma="${i.id}" title="${esc(i.nome)}">${F.svgForma(i)}</button>`)
+          .join("")}</div></div>`)
+        .join("")}</div>` + sep + `<div class="qd-col"><div class="qd-cores-grade">${botoesCores(CORES, pref.formas.cor, "data-cor")}</div><div>${botoesLarguras(LARGURAS.forma, pref.formas.larg, "data-larg")}</div><div>${botoesEstilo(pref.formas.estilo)}</div></div>`;
+    } else if (f === "texto") {
+      html = botoesCores(CORES, pref.texto.cor, "data-cor") + sep +
+        `<button class="qd-chip" data-tam="-1">A−</button><span class="qd-dica">${pref.texto.tam}px</span><button class="qd-chip" data-tam="1">A+</button>`;
+    } else if (f === "nota") {
+      html = botoesCores(CORES_NOTA, pref.nota.cor, "data-cor") + '<span class="qd-dica">Clique no quadro para colar a nota</span>';
+    } else if (f === "conector") {
+      html = botoesCores(CORES, pref.conector.cor, "data-cor") + '<span class="qd-dica">Arraste de um objeto até outro</span>';
+    }
+    painel.innerHTML = html;
+    painel.hidden = !html;
+    const alvo = f === "formas" ? pref.formas : pref[f];
+    painel.querySelectorAll("[data-cor]").forEach((b) => (b.onclick = () => { alvo.cor = b.dataset.cor; gravarPref(); desenharOpcoes(); }));
+    painel.querySelectorAll("[data-larg]").forEach((b) => (b.onclick = () => { alvo.larg = Number(b.dataset.larg); gravarPref(); desenharOpcoes(); pedirSobre(); }));
+    painel.querySelectorAll("[data-estilo]").forEach((b) => (b.onclick = () => { alvo.estilo = b.dataset.estilo; gravarPref(); desenharOpcoes(); }));
+    painel.querySelectorAll("[data-modo]").forEach((b) => (b.onclick = () => { pref.borracha.modo = b.dataset.modo; gravarPref(); desenharOpcoes(); }));
+    painel.querySelectorAll("[data-forma]").forEach((b) => (b.onclick = () => { pref.formas.item = b.dataset.forma; gravarPref(); desenharOpcoes(); }));
+    painel.querySelectorAll("[data-tam]").forEach((b) => (b.onclick = () => {
+      pref.texto.tam = limitar(pref.texto.tam + Number(b.dataset.tam) * 4, 12, 96);
+      gravarPref();
+      desenharOpcoes();
+    }));
+    const r = painel.querySelector("[data-reconhecer]");
+    if (r) r.onclick = () => {
+      pref.reconhecer = { segurar: "soltar", soltar: "nao", nao: "segurar" }[pref.reconhecer];
+      gravarPref();
+      desenharOpcoes();
+    };
+  }
+
+  // ----------------------------------------------- barra de contexto (seleção)
+  function atualizarContexto() {
+    const barra = ed.raiz.querySelector(".qd-contexto");
+    const sel = selecionados();
+    if (!sel.length || ed.editando || ed.ferramenta !== "selecionar") {
+      barra.hidden = true;
+      return;
+    }
+    const tipos = new Set(sel.map((e) => e.t));
+    const comCor = sel.filter((e) => e.t !== "nota" && e.t !== "imagem" && !(e.t === "traco" && e.marca));
+    const sep = '<span class="qd-sep"></span>';
+    let html = "";
+    if (comCor.length) html += botoesCores(CORES, comCor[0].cor, "data-cor") + sep;
+    if (sel.some((e) => e.t === "traco" && e.marca)) html += botoesCores(CORES_MARCA, sel.find((e) => e.marca).cor, "data-cor-marca") + sep;
+    if (tipos.has("nota")) html += botoesCores(CORES_NOTA, sel.find((e) => e.t === "nota").cor, "data-cor-nota") + sep;
+    if (sel.some((e) => e.t === "forma" || e.t === "conector" || (e.t === "traco" && !e.marca))) {
+      const l = sel.find((e) => e.larg && !e.marca).larg;
+      html += botoesLarguras(LARGURAS.forma, l, "data-larg") + sep;
+    }
+    const comLinha = sel.filter((e) => e.t === "forma" || e.t === "conector" || (e.t === "traco" && !e.marca));
+    if (comLinha.length) {
+      const atual = comLinha[0].estilo || "continuo";
+      html += `<button class="qd-chip" data-estilo-sel title="Estilo da linha">${iconeEstilo(atual)}<span>${NOMES_ESTILO[atual]}</span></button>` + sep;
+    }
+    if (tipos.has("forma")) {
+      const p = sel.find((e) => e.t === "forma").preench || 0;
+      html += `<button class="qd-chip" data-preench title="Preenchimento">${svg("preencher")}<span>${["Sem fundo", "Fundo leve", "Fundo cheio"][p]}</span></button>` + sep;
+    }
+    if (tipos.has("texto")) html += `<button class="qd-chip" data-tam="-1">A−</button><button class="qd-chip" data-tam="1">A+</button>` + sep;
+    const pdfs = sel.filter((e) => e.pdf);
+    if (pdfs.length) {
+      const ativo = pdfs.every((e) => e.escuro);
+      html += `<button class="qd-chip ${ativo ? "ativo" : ""}" data-fundo-preto title="Mostra as páginas deste PDF com fundo preto (o arquivo não muda)">${svg("fundoPreto")}<span>Fundo preto</span></button>` + sep;
+    }
+    const trav = sel.every((e) => e.trav);
+    html += `
+      <button class="qd-icone" data-ordem="frente" title="Trazer para frente ( ] )">${svg("frente")}</button>
+      <button class="qd-icone" data-ordem="tras" title="Enviar para trás ( [ )">${svg("tras")}</button>
+      <button class="qd-icone ${trav ? "ativo" : ""}" data-travar title="${trav ? "Destravar" : "Travar (não move nem apaga sem querer)"}">${svg(trav ? "travar" : "destravar")}</button>
+      <button class="qd-icone" data-duplicar title="Duplicar (Ctrl+D)">${svg("duplicar")}</button>
+      <button class="qd-icone perigo" data-apagar title="Apagar (Delete)">${svg("lixo")}</button>`;
+    barra.innerHTML = html;
+    barra.hidden = false;
+    const mudar = (fn) => aplicar(ed.doc.els.map((e) => (ed.sel.has(e.id) ? fn(e) : e)));
+    barra.querySelectorAll("[data-cor]").forEach((b) => (b.onclick = () => mudar((e) => (e.t !== "nota" && e.t !== "imagem" && !e.marca ? { ...e, cor: b.dataset.cor } : e))));
+    barra.querySelectorAll("[data-cor-marca]").forEach((b) => (b.onclick = () => mudar((e) => (e.marca ? { ...e, cor: b.dataset.corMarca } : e))));
+    barra.querySelectorAll("[data-cor-nota]").forEach((b) => (b.onclick = () => mudar((e) => (e.t === "nota" ? { ...e, cor: b.dataset.corNota } : e))));
+    barra.querySelectorAll("[data-larg]").forEach((b) => (b.onclick = () => mudar((e) => (e.larg && !e.marca ? { ...e, larg: Number(b.dataset.larg) } : e))));
+    barra.querySelectorAll("[data-tam]").forEach((b) => (b.onclick = () => mudar((e) => (e.t === "texto" ? { ...e, tam: limitar(e.tam + Number(b.dataset.tam) * 4, 10, 200) } : e))));
+    const pr = barra.querySelector("[data-preench]");
+    if (pr) pr.onclick = () => {
+      const atual = sel.find((e) => e.t === "forma").preench || 0;
+      mudar((e) => (e.t === "forma" ? { ...e, preench: (atual + 1) % 3 } : e));
+    };
+    barra.querySelector('[data-ordem="frente"]').onclick = () => ordem(1);
+    barra.querySelector('[data-ordem="tras"]').onclick = () => ordem(-1);
+    barra.querySelector("[data-travar]").onclick = () => mudar((e) => ({ ...e, trav: !trav }));
+    barra.querySelector("[data-duplicar]").onclick = duplicar;
+    const es = barra.querySelector("[data-estilo-sel]");
+    if (es) es.onclick = () => {
+      const novo = proximoEstilo(sel.find((e) => e.t === "forma" || e.t === "conector" || (e.t === "traco" && !e.marca)).estilo);
+      mudar((e) => (e.t === "forma" || e.t === "conector" || (e.t === "traco" && !e.marca) ? comEstilo(e, novo) : e));
+    };
+    const fp = barra.querySelector("[data-fundo-preto]");
+    if (fp) fp.onclick = alternarFundoPreto;
+    barra.querySelector("[data-apagar]").onclick = apagarSelecao;
+    posicionarContexto();
+  }
+
+  function posicionarContexto() {
+    const barra = ed && ed.raiz.querySelector(".qd-contexto");
+    if (!barra || barra.hidden) return;
+    const sel = selecionados();
+    if (!sel.length) return;
+    const b = caixaDe(sel);
+    const a = naTela(b.x, b.y);
+    const largura = barra.offsetWidth, altura = barra.offsetHeight;
+    let x = a.x + (b.w * ed.cam.z) / 2 - largura / 2;
+    let y = a.y - altura - 18;
+    // Embaixo da seleção: deixa espaço para a alça de girar.
+    if (y < 8) y = a.y + b.h * ed.cam.z + (giravel(sel) ? 48 : 18);
+    // Não cobre a barra de ferramentas da esquerda.
+    x = limitar(x, Math.min(76, Math.max(8, ed.w - largura - 8)), ed.w - largura - 8);
+    y = limitar(y, 8, ed.h - altura - 8);
+    barra.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    barra.classList.toggle("escondida", !!(ed.g && (ed.g.tipo === "mover" || ed.g.tipo === "redim" || ed.g.tipo === "girar")));
+  }
+
+  // ======================================================================
+  // Ações sobre a seleção
+  // ======================================================================
+  function apagarSelecao() {
+    if (!ed.sel.size) return;
+    const fora = ed.sel;
+    aplicar(ed.doc.els.filter((e) => !fora.has(e.id) && !(e.t === "conector" && (fora.has(e.de) || fora.has(e.para)))));
+    ed.sel = new Set();
+    alterou();
+  }
+
+  function ordem(direcao) {
+    const sel = ed.doc.els.filter((e) => ed.sel.has(e.id));
+    if (!sel.length) return;
+    const resto = ed.doc.els.filter((e) => !ed.sel.has(e.id));
+    if (direcao > 0) {
+      aplicar([...resto, ...sel]);
+    } else {
+      // Fica logo acima das páginas de PDF travadas, para não sumir atrás delas.
+      let i = 0;
+      if (!sel.every((e) => e.pdf)) while (i < resto.length && resto[i].pdf && resto[i].trav) i++;
+      aplicar([...resto.slice(0, i), ...sel, ...resto.slice(i)]);
+    }
+  }
+
+  function moverEl(el, dx, dy) {
+    return transformarEl(el, (x, y) => [x + dx, y + dy], 1, 1);
+  }
+
+  function transformarEl(el, f, sx, sy) {
+    switch (el.t) {
+      case "traco": {
+        const pts = el.pts.slice();
+        for (let i = 0; i < pts.length; i += 3) {
+          const [x, y] = f(pts[i], pts[i + 1]);
+          pts[i] = x;
+          pts[i + 1] = y;
+        }
+        const fator = Math.sqrt(Math.abs(sx * sy));
+        return { ...el, pts, larg: fator === 1 ? el.larg : Math.max(0.5, el.larg * fator) };
+      }
+      case "forma":
+        return { ...el, g: F.transformar(el.g, f, sx, sy) };
+      case "texto": {
+        const [x, y] = f(el.x, el.y);
+        const fator = Math.abs(sy) !== 1 ? Math.abs(sy) : Math.abs(sx);
+        return { ...el, x, y, tam: limitar(el.tam * fator, 6, 400) };
+      }
+      case "nota":
+      case "imagem": {
+        const [x1, y1] = f(el.x, el.y);
+        const [x2, y2] = f(el.x + el.w, el.y + el.h);
+        return { ...el, x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.max(8, Math.abs(x2 - x1)), h: Math.max(8, Math.abs(y2 - y1)) };
+      }
+      default:
+        return el;
+    }
+  }
+
+  /** Copia elementos com ids novos (conectores só se as duas pontas vierem juntas). */
+  function clonar(els, dx, dy) {
+    const ids = new Map(els.map((e) => [e.id, novoId()]));
+    return els
+      .filter((e) => e.t !== "conector" || (ids.has(e.de) && ids.has(e.para)))
+      .map((e) => {
+        const novo = e.t === "conector" ? { ...e, de: ids.get(e.de), para: ids.get(e.para) } : moverEl(e, dx, dy);
+        return { ...novo, id: ids.get(e.id), trav: false };
+      });
+  }
+
+  function duplicar() {
+    const sel = selecionados();
+    if (!sel.length) return;
+    const copias = clonar(sel, 24 / ed.cam.z, 24 / ed.cam.z);
+    aplicar([...ed.doc.els, ...copias]);
+    ed.sel = new Set(copias.map((e) => e.id));
+    alterou();
+  }
+
+  function copiar(recortar = false) {
+    const sel = selecionados();
+    if (!sel.length) return false;
+    ed.area = { els: sel, vezes: 0 };
+    Quadros.areaGlobal = ed.area;
+    if (navigator.clipboard) navigator.clipboard.writeText("[quadro]").catch(() => {});
+    if (recortar) apagarSelecao();
+    return true;
+  }
+
+  function colarInterno() {
+    const area = Quadros.areaGlobal;
+    if (!area) return;
+    area.vezes++;
+    const b = caixaDe(area.els);
+    const centro = ed.ponteiro ? mundo(ed.ponteiro.x, ed.ponteiro.y) : mundo(ed.w / 2, ed.h / 2);
+    const dentro = ed.ponteiro && ed.ponteiro.x > 0;
+    const dx = dentro ? centro.x - (b.x + b.w / 2) : (24 * area.vezes) / ed.cam.z;
+    const dy = dentro ? centro.y - (b.y + b.h / 2) : (24 * area.vezes) / ed.cam.z;
+    const copias = clonar(area.els, dx, dy);
+    aplicar([...ed.doc.els, ...copias]);
+    ed.sel = new Set(copias.map((e) => e.id));
+    ed.ferramenta !== "selecionar" && escolherFerramenta("selecionar");
+    alterou();
+  }
+
+  function selecionarTudo() {
+    escolherFerramenta("selecionar");
+    ed.sel = new Set(ed.doc.els.filter((e) => !e.trav).map((e) => e.id));
+    atualizarContexto();
+    pedirSobre();
+  }
+
+  // ======================================================================
+  // Texto, notas e texto dentro de formas
+  // ======================================================================
+  function editarTexto(el, novo = false) {
+    terminarEdicao();
+    ed.editando = { id: el.id, novo: novo ? el : null };
+    const ta = document.createElement("textarea");
+    ta.className = "qd-editor-texto";
+    ta.value = el.txt || "";
+    ta.spellcheck = true;
+    ta.lang = "pt-BR";
+    const z = ed.cam.z;
+    const ajustar = () => {
+      if (el.t === "texto") {
+        medidor.font = fonte(el.tam);
+        const w = Math.max(el.tam, ...ta.value.split("\n").map((l) => medidor.measureText(l).width)) + el.tam;
+        ta.style.width = `${w * z}px`;
+        ta.style.height = `${ta.value.split("\n").length * el.tam * 1.3 * z + 4}px`;
+      }
+    };
+    const s = ta.style;
+    if (el.t === "texto") {
+      const a = naTela(el.x, el.y);
+      Object.assign(s, { left: `${a.x}px`, top: `${a.y + el.tam * 0.1 * z}px`, font: fonte(el.tam * z), lineHeight: "1.3", color: cor(el.cor) });
+    } else if (el.t === "nota") {
+      const a = naTela(el.x, el.y);
+      const tam = (el.tam || 20) * z;
+      Object.assign(s, {
+        left: `${a.x}px`, top: `${a.y}px`, width: `${el.w * z}px`, height: `${el.h * z}px`, padding: `${14 * z}px`,
+        font: fonte(tam), lineHeight: "1.3", color: "#1f2937", background: el.cor, borderRadius: `${6 * z}px`,
+      });
+    } else {
+      const b = caixa(el);
+      const a = naTela(b.x, b.y);
+      const tam = (el.tam || 22) * z;
+      Object.assign(s, {
+        left: `${a.x + b.w * z * 0.1}px`, top: `${a.y + b.h * z / 2 - tam * 0.8}px`, width: `${b.w * z * 0.8}px`, height: `${Math.min(b.h * z, tam * 4)}px`,
+        font: fonte(tam, 500), lineHeight: "1.3", color: cor(el.cor), textAlign: "center",
+      });
+    }
+    ta.addEventListener("input", ajustar);
+    ta.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape" || (e.key === "Enter" && e.ctrlKey)) {
+        e.preventDefault();
+        terminarEdicao();
+      }
+    });
+    ta.addEventListener("blur", () => terminarEdicao());
+    ed.raiz.querySelector(".qd-area").appendChild(ta);
+    ed.textarea = ta;
+    ajustar();
+    pedirBase();
+    pedirSobre();
+    atualizarContexto();
+    setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+  }
+
+  function terminarEdicao() {
+    if (!ed || !ed.editando) return;
+    const { id, novo } = ed.editando;
+    const ta = ed.textarea;
+    const txt = ta.value.replace(/\s+$/, "");
+    ed.editando = null;
+    ed.textarea = null;
+    ta.remove();
+    if (novo) {
+      if (txt.trim()) {
+        aplicar([...ed.doc.els, { ...novo, txt }]);
+        ed.sel = new Set([novo.id]);
+      }
+    } else {
+      const el = mapaIds().get(id);
+      if (el && el.txt !== txt) {
+        if (el.t === "texto" && !txt.trim()) aplicar(ed.doc.els.filter((e) => e.id !== id));
+        else aplicar(ed.doc.els.map((e) => (e.id === id ? { ...e, txt } : e)));
+      }
+    }
+    pedirBase();
+    pedirSobre();
+    atualizarContexto();
+  }
+
+  // ======================================================================
+  // Ponteiro (mouse, caneta da mesa digitalizadora, toque)
+  // ======================================================================
+  function posEvento(e) {
+    const r = ed.sobre.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function aoPressionar(e) {
+    if (!ed || e.target !== ed.sobre) return;
+    if (ed.editando) {
+      terminarEdicao();
+      if (ed.ferramenta === "texto") return;
+    }
+    fecharPopovers();
+    // Mão encostada na tela enquanto usa a caneta: ignora.
+    if (e.pointerType === "touch" && performance.now() - ed.ultimaCaneta < 1500) return;
+    if (e.pointerType === "pen") ed.ultimaCaneta = performance.now();
+    const s = posEvento(e);
+    const p = mundo(s.x, s.y);
+    ed.ponteiro = s;
+
+    // Toques: dois dedos = mover/zoom.
+    if (e.pointerType === "touch") {
+      ed.toques.set(e.pointerId, s);
+      if (ed.toques.size === 2) {
+        cancelarGesto();
+        const [a, b] = [...ed.toques.values()];
+        ed.g = { tipo: "pinca", d0: Math.hypot(a.x - b.x, a.y - b.y), z0: ed.cam.z, c0: mundo((a.x + b.x) / 2, (a.y + b.y) / 2) };
+        return;
+      }
+    }
+    if (ed.g) return;
+    ed.idPonteiro = e.pointerId;
+    ed.sobre.setPointerCapture(e.pointerId);
+
+    let f = ferramentaAtiva();
+    if (e.button === 1 || (e.pointerType === "mouse" && e.button === 2)) f = "mao";
+    // Ponta de borracha da caneta ou botão lateral pressionado.
+    if (e.pointerType === "pen" && (e.button === 5 || e.buttons & 32 || e.button === 2)) f = "borracha";
+
+    switch (f) {
+      case "mao":
+        ed.g = { tipo: "pan", sx: s.x, sy: s.y, cx: ed.cam.x, cy: ed.cam.y };
+        atualizarCursor();
+        break;
+      case "caneta":
+      case "marca": {
+        const marca = f === "marca";
+        // Espessura pela pressão só se ligada em Configurações; o padrão é fixa.
+        const pr = e.pointerType === "pen" && !marca && config.pressao;
+        ed.sel.clear();
+        atualizarContexto();
+        ed.g = {
+          tipo: "traco", marca, pr, cor: marca ? pref.marca.cor : pref.caneta.cor, larg: marca ? pref.marca.larg : pref.caneta.larg,
+          pts: [p.x, p.y, pr ? pressao(e) : 0.5], ancora: s, forma: null, travado: false, estilo: marca ? null : pref.caneta.estilo,
+        };
+        reiniciarEspera();
+        break;
+      }
+      case "borracha":
+        ed.g = { tipo: "borracha", antes: ed.doc.els, ultimo: p };
+        apagarEm(p, p);
+        break;
+      case "laser":
+        ed.g = { tipo: "laser" };
+        ed.laser.push([mundo(s.x, s.y)]);
+        ed.laserFim = null; // voltou a desenhar: nada some por enquanto
+        break;
+      case "formas":
+        ed.g = { tipo: "forma", item: F.BIBLIOTECA.find((i) => i.id === pref.formas.item) || F.BIBLIOTECA[4], x0: p.x, y0: p.y };
+        break;
+      case "texto": {
+        const el = elementoEm(p.x, p.y, { travados: false });
+        if (el && (el.t === "texto" || el.t === "nota" || el.t === "forma")) {
+          editarTexto(el);
+        } else {
+          const tam = pref.texto.tam;
+          editarTexto({ id: novoId(), t: "texto", x: p.x, y: p.y - tam * 0.65, txt: "", cor: corFixa(pref.texto.cor, p.x, p.y), tam }, true);
+        }
+        break;
+      }
+      case "nota": {
+        const el = { id: novoId(), t: "nota", x: p.x - 110, y: p.y - 30, w: 220, h: 220, txt: "", cor: pref.nota.cor };
+        aplicar([...ed.doc.els, el]);
+        escolherFerramenta("selecionar");
+        ed.sel = new Set([el.id]);
+        editarTexto(el);
+        break;
+      }
+      case "conector": {
+        const el = elementoEm(p.x, p.y, { sem: (x) => x.t === "conector" });
+        if (el) ed.g = { tipo: "conector", de: el, x1: p.x, y1: p.y, alvo: null };
+        break;
+      }
+      case "selecionar":
+      default: {
+        const alca = alcaEm(s.x, s.y);
+        if (alca) {
+          iniciarRedimensionar(alca);
+          break;
+        }
+        // Clicou dentro do retângulo da seleção (mesmo entre os traços ou sobre o PDF):
+        // arrasta a seleção inteira, como no Freeform.
+        const jaSel = selecionados().filter((x) => !x.trav);
+        if (jaSel.length && !e.shiftKey) {
+          const b = caixaDe(jaSel), folga = 8 / ed.cam.z;
+          if (p.x >= b.x - folga && p.x <= b.x + b.w + folga && p.y >= b.y - folga && p.y <= b.y + b.h + folga) {
+            ed.g = { tipo: "mover", x0: p.x, y0: p.y, antes: ed.doc.els, orig: new Map(jaSel.map((x) => [x.id, x])), mudou: false, alt: e.altKey };
+            atualizarContexto();
+            break;
+          }
+        }
+        const el = elementoEm(p.x, p.y);
+        if (el && !el.trav) {
+          if (e.shiftKey) {
+            ed.sel.has(el.id) ? ed.sel.delete(el.id) : ed.sel.add(el.id);
+          } else if (!ed.sel.has(el.id)) {
+            ed.sel = new Set([el.id]);
+          }
+          const moveis = selecionados().filter((x) => !x.trav);
+          if (moveis.length && ed.sel.has(el.id)) {
+            ed.g = { tipo: "mover", x0: p.x, y0: p.y, antes: ed.doc.els, orig: new Map(moveis.map((x) => [x.id, x])), mudou: false, alt: e.altKey };
+          }
+        } else {
+          if (!e.shiftKey) ed.sel = new Set();
+          // Em cima de um PDF travado: arrastar seleciona o que está escrito por cima;
+          // um clique simples seleciona a página (para destravar).
+          ed.g = { tipo: "laco", x0: p.x, y0: p.y, x1: p.x, y1: p.y, base: new Set(ed.sel), travado: el };
+        }
+        atualizarContexto();
+      }
+    }
+    pedirSobre();
+  }
+
+  function pressao(e) {
+    const p = e.pressure;
+    return p > 0 ? p : 0.5;
+  }
+
+  function reiniciarEspera() {
+    clearTimeout(ed.timerForma);
+    if (pref.reconhecer !== "segurar") return;
+    ed.timerForma = setTimeout(tentarForma, ESPERA_FORMA);
+  }
+
+  /** Segurou parado no fim do traço: vira forma (caneta) ou linha reta (marca-texto). */
+  function tentarForma() {
+    const g = ed && ed.g;
+    if (!g || g.tipo !== "traco" || g.forma || g.travado) return;
+    const xy = xyDe(g.pts);
+    if (g.marca) {
+      const reta = F.retificar(xy);
+      if (reta) {
+        g.pts = [reta[0], reta[1], 0.5, reta[2], reta[3], 0.5];
+        g.travado = true;
+      }
+    } else {
+      g.forma = F.reconhecer(xy, 14 / ed.cam.z);
+    }
+    pedirSobre();
+  }
+
+  function aoMover(e) {
+    if (!ed) return;
+    const s = posEvento(e);
+    if (e.pointerType === "touch" && ed.toques.has(e.pointerId)) ed.toques.set(e.pointerId, s);
+    // Durante um gesto, só vale o ponteiro que começou (o mouse mexendo enquanto
+    // a caneta escreve não pode puxar o traço).
+    if (ed.g && ed.g.tipo !== "pinca" && e.pointerId !== ed.idPonteiro) return;
+    ed.ponteiro = s;
+    const g = ed.g;
+    if (!g) {
+      const f = ferramentaAtiva();
+      if (f === "selecionar") atualizarCursor(alcaEm(s.x, s.y));
+      if (f === "conector") {
+        const p = mundo(s.x, s.y);
+        const el = elementoEm(p.x, p.y, { sem: (x) => x.t === "conector" });
+        if (el !== ed.passando) { ed.passando = el; pedirSobre(); }
+      }
+      if (f === "borracha" || f === "laser") pedirSobre();
+      return;
+    }
+    const eventos = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const lista = eventos.length ? eventos : [e];
+    switch (g.tipo) {
+      case "pan":
+        ed.cam.x = g.cx - (s.x - g.sx) / ed.cam.z;
+        ed.cam.y = g.cy - (s.y - g.sy) / ed.cam.z;
+        camMudou();
+        break;
+      case "pinca": {
+        if (ed.toques.size < 2) break;
+        const [a, b] = [...ed.toques.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        ed.cam.z = limitar((g.z0 * d) / (g.d0 || 1), ZOOM_MIN, ZOOM_MAX);
+        ed.cam.x = g.c0.x - m.x / ed.cam.z;
+        ed.cam.y = g.c0.y - m.y / ed.cam.z;
+        camMudou();
+        break;
+      }
+      case "traco": {
+        if (g.travado) break;
+        for (const ev of lista) {
+          const q = posEvento(ev);
+          const p = mundo(q.x, q.y);
+          const n = g.pts.length;
+          if (Math.hypot(p.x - g.pts[n - 3], p.y - g.pts[n - 2]) * ed.cam.z < 0.8) continue;
+          // Pressão suavizada para o traço não "tremer" de largura.
+          const pr = g.pr ? g.pts[n - 1] * 0.55 + pressao(ev) * 0.45 : 0.5;
+          g.pts.push(p.x, p.y, pr);
+        }
+        if (Math.hypot(s.x - g.ancora.x, s.y - g.ancora.y) > 3) {
+          if (g.forma && Math.hypot(s.x - g.ancora.x, s.y - g.ancora.y) > 14) g.forma = null;
+          if (!g.forma) {
+            g.ancora = s;
+            reiniciarEspera();
+          }
+        }
+        pedirSobre();
+        break;
+      }
+      case "borracha": {
+        const p = mundo(s.x, s.y);
+        apagarEm(g.ultimo, p);
+        g.ultimo = p;
+        pedirSobre();
+        break;
+      }
+      case "laser":
+        for (const ev of lista) {
+          const q = posEvento(ev);
+          if (ed.laser.length) ed.laser[ed.laser.length - 1].push(mundo(q.x, q.y));
+        }
+        pedirSobre();
+        break;
+      case "forma": {
+        const p = mundo(s.x, s.y);
+        g.x1 = p.x;
+        g.y1 = p.y;
+        g.quadrada = e.shiftKey;
+        pedirSobre();
+        break;
+      }
+      case "conector": {
+        const p = mundo(s.x, s.y);
+        g.x1 = p.x;
+        g.y1 = p.y;
+        const alvo = elementoEm(p.x, p.y, { sem: (x) => x.t === "conector" || x.id === g.de.id });
+        g.alvo = alvo;
+        pedirSobre();
+        break;
+      }
+      case "mover": {
+        const p = mundo(s.x, s.y);
+        let dx = p.x - g.x0, dy = p.y - g.y0;
+        if (!g.mudou && Math.hypot(dx, dy) * ed.cam.z < 3) break;
+        if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+        g.mudou = true;
+        ed.doc.els = g.antes.map((el) => (g.orig.has(el.id) ? moverEl(g.orig.get(el.id), dx, dy) : el));
+        pedirBase();
+        pedirSobre();
+        posicionarContexto();
+        break;
+      }
+      case "redim":
+        redimensionar(mundo(s.x, s.y), e.shiftKey !== g.proporcional);
+        break;
+      case "girar":
+        girar(mundo(s.x, s.y), e.shiftKey);
+        break;
+      case "laco": {
+        const p = mundo(s.x, s.y);
+        g.x1 = p.x;
+        g.y1 = p.y;
+        const r = { x: Math.min(g.x0, g.x1), y: Math.min(g.y0, g.y1), w: Math.abs(g.x1 - g.x0), h: Math.abs(g.y1 - g.y0) };
+        ed.sel = new Set(g.base);
+        for (const el of ed.doc.els) if (!el.trav && cruzam(caixa(el), r)) ed.sel.add(el.id);
+        pedirSobre();
+        break;
+      }
+    }
+  }
+
+  function aoSoltar(e) {
+    if (!ed) return;
+    if (e.pointerType === "touch") {
+      ed.toques.delete(e.pointerId);
+      if (ed.g && ed.g.tipo === "pinca") {
+        if (ed.toques.size < 2) ed.g = null;
+        return;
+      }
+    }
+    const g = ed.g;
+    if (!g) return;
+    if (g.tipo !== "pinca" && e.pointerId !== undefined && e.pointerId !== ed.idPonteiro) return;
+    clearTimeout(ed.timerForma);
+    ed.g = null;
+    if (g.tipo === "laser") ed.laserFim = performance.now();
+    switch (g.tipo) {
+      case "pan":
+        atualizarCursor();
+        break;
+      case "traco":
+        concluirTraco(g);
+        break;
+      case "borracha":
+        if (ed.doc.els !== g.antes) {
+          ed.hist.push(g.antes);
+          ed.futuro = [];
+          alterou();
+        }
+        break;
+      case "forma": {
+        let forma;
+        const arrastou = g.x1 !== undefined && Math.hypot(g.x1 - g.x0, g.y1 - g.y0) * ed.cam.z >= 6;
+        if (eLinha(g.item)) {
+          // Linha/seta: vai de onde começou até onde soltou (clique simples: linha horizontal padrão).
+          if (!arrastou) { const w = 150 / ed.cam.z; g.x0 -= w / 2; g.x1 = g.x0 + w; g.y1 = g.y0; }
+          forma = gerarArrasto(g);
+        } else {
+          let b = arrastou ? caixaArrasto(g) : null;
+          if (!b || b.w * ed.cam.z < 6 || b.h * ed.cam.z < 6) {
+            const w = 150 / ed.cam.z, prop = g.item.quadrada ? 1 : g.item.proporcao || 1.4;
+            b = { x: g.x0 - w / 2, y: g.y0 - w / prop / 2, w, h: w / prop };
+          }
+          forma = g.item.gerar(b.x, b.y, b.w, b.h);
+        }
+        const cb = F.caixaPartes(F.partes(forma, pref.formas.larg));
+        const el = comEstilo({ id: novoId(), t: "forma", g: forma, cor: corFixa(pref.formas.cor, cb.x + cb.w / 2, cb.y + cb.h / 2), larg: pref.formas.larg, preench: 0 }, pref.formas.estilo);
+        aplicar([...ed.doc.els, el]);
+        escolherFerramenta("selecionar");
+        ed.sel = new Set([el.id]);
+        atualizarContexto();
+        break;
+      }
+      case "conector":
+        if (g.alvo) {
+          aplicar([...ed.doc.els, { id: novoId(), t: "conector", de: g.de.id, para: g.alvo.id, cor: pref.conector.cor, larg: pref.conector.larg, s: 1 }]);
+        }
+        break;
+      case "mover":
+      case "redim":
+      case "girar":
+        if (g.mudou) {
+          ed.hist.push(g.antes);
+          ed.futuro = [];
+          alterou();
+        }
+        break;
+      case "laco": {
+        const curto = Math.hypot(g.x1 - g.x0, g.y1 - g.y0) * ed.cam.z < 4;
+        if (curto && g.travado) ed.sel = new Set([g.travado.id]);
+        atualizarContexto();
+        break;
+      }
+    }
+    pedirSobre();
+    posicionarContexto();
+  }
+
+  function cancelarGesto() {
+    if (!ed.g) return;
+    const g = ed.g;
+    clearTimeout(ed.timerForma);
+    if (g.antes && ed.doc.els !== g.antes) {
+      ed.doc.els = g.antes;
+      pedirBase();
+    }
+    if (g.tipo === "laser") ed.laserFim = performance.now();
+    ed.g = null;
+    pedirSobre();
+  }
+
+  const eLinha = (item) => item.grupo === "Linhas" && item.id !== "eixos";
+
+  /** Forma sendo arrastada da biblioteca. Linhas seguem a direção do arrasto (com ímã a cada 45°; Shift prende). */
+  function gerarArrasto(g) {
+    if (!eLinha(g.item)) {
+      const b = caixaArrasto(g);
+      return g.item.gerar(b.x, b.y, b.w, b.h);
+    }
+    const dx = g.x1 - g.x0, dy = g.y1 - g.y0, L = Math.hypot(dx, dy);
+    let ang = Math.atan2(dy, dx);
+    const passo = Math.PI / 4, alvo = Math.round(ang / passo) * passo;
+    if (g.quadrada || Math.abs(ang - alvo) < (5 * Math.PI) / 180) ang = alvo;
+    return { ...g.item.gerar(0, 0, 1, 1), pts: [g.x0, g.y0, g.x0 + L * Math.cos(ang), g.y0 + L * Math.sin(ang)] };
+  }
+
+  function caixaArrasto(g) {
+    let w = g.x1 - g.x0, h = g.y1 - g.y0;
+    if (g.quadrada || g.item.quadrada) {
+      const m = Math.max(Math.abs(w), Math.abs(h));
+      w = Math.sign(w || 1) * m;
+      h = Math.sign(h || 1) * m;
+    }
+    return { x: Math.min(g.x0, g.x0 + w), y: Math.min(g.y0, g.y0 + h), w: Math.abs(w), h: Math.abs(h) };
+  }
+
+  /** Suaviza a posição dos pontos (média móvel), mantendo as pontas. */
+  function suavizar(pts) {
+    const n = pts.length / 3;
+    if (n < 4) return pts.slice();
+    const out = pts.slice();
+    for (let i = 1; i < n - 1; i++) {
+      for (const k of [0, 1]) out[i * 3 + k] = (pts[(i - 1) * 3 + k] + 2 * pts[i * 3 + k] + pts[(i + 1) * 3 + k]) / 4;
+    }
+    return out;
+  }
+
+  /** "Tinta" automática em cima de PDF/imagem/nota fica escura de vez (o papel é claro nos dois fundos). */
+  const TINTA_ESCURA = "#1b1e2a", TINTA_CLARA = "#eef2f8";
+
+  /** Liga/desliga o fundo preto em todas as páginas dos PDFs selecionados; a tinta em cima acompanha. */
+  function alternarFundoPreto() {
+    const nomes = new Set(selecionados().filter((e) => e.pdf).map((e) => e.pdf));
+    if (!nomes.size) return;
+    const paginas = ed.doc.els.filter((e) => e.pdf && nomes.has(e.pdf));
+    const ligar = !paginas.every((e) => e.escuro);
+    const dentro = (el) => {
+      const b = caixa(el), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+      return paginas.some((p) => cx >= p.x && cx <= p.x + p.w && cy >= p.y && cy <= p.y + p.h);
+    };
+    const de = ligar ? TINTA_ESCURA : TINTA_CLARA, para = ligar ? TINTA_CLARA : TINTA_ESCURA;
+    aplicar(ed.doc.els.map((e) => {
+      if (e.pdf && nomes.has(e.pdf)) return { ...e, escuro: ligar };
+      if ((e.t === "traco" || e.t === "forma" || e.t === "texto" || e.t === "conector") && (e.cor === de || e.cor === "auto") && dentro(e)) return { ...e, cor: para };
+      return e;
+    }));
+  }
+
+  function corFixa(c, x, y) {
+    if (c !== "auto") return c;
+    const papel = elementoEm(x, y, { sem: (e) => !(e.t === "imagem" || e.t === "nota") });
+    if (!papel) return c;
+    return papel.escuro ? TINTA_CLARA : TINTA_ESCURA;
+  }
+
+  function concluirTraco(g) {
+    let el;
+    let forma = g.forma;
+    if (!forma && !g.marca && pref.reconhecer === "soltar") forma = F.reconhecer(xyDe(g.pts), 14 / ed.cam.z);
+    if (forma) {
+      el = comEstilo({ id: novoId(), t: "forma", g: forma, cor: corFixa(g.cor, g.pts[0], g.pts[1]), larg: g.larg, preench: 0 }, g.estilo);
+    } else {
+      let pts = g.travado ? g.pts : suavizar(g.pts);
+      if (pts.length === 3) pts = [pts[0], pts[1], pts[2], pts[0] + 0.01, pts[1], pts[2]];
+      el = { id: novoId(), t: "traco", pts: pts.map((v) => Math.round(v * 100) / 100), cor: g.marca ? g.cor : corFixa(g.cor, pts[0], pts[1]), larg: g.larg };
+      if (g.pr) el.pr = true;
+      if (g.marca) el.marca = true;
+      el = comEstilo(el, g.estilo);
+    }
+    // Marca-texto fica atrás da tinta, mas acima das páginas de PDF.
+    if (g.marca) {
+      let i = ed.doc.els.length;
+      while (i > 0 && ed.doc.els[i - 1].t === "traco" && !ed.doc.els[i - 1].marca) i--;
+      aplicar([...ed.doc.els.slice(0, i), el, ...ed.doc.els.slice(i)]);
+    } else {
+      aplicar([...ed.doc.els, el]);
+    }
+  }
+
+  // ------------------------------------------------------------- borracha
+  function apagarEm(de, ate) {
+    const r = pref.borracha.larg / 2 / ed.cam.z;
+    const passos = Math.max(1, Math.ceil(Math.hypot(ate.x - de.x, ate.y - de.y) / (r * 0.5)));
+    const pontos = [];
+    for (let i = 0; i <= passos; i++) pontos.push({ x: de.x + ((ate.x - de.x) * i) / passos, y: de.y + ((ate.y - de.y) * i) / passos });
+    const zona = { x: Math.min(de.x, ate.x) - r, y: Math.min(de.y, ate.y) - r, w: Math.abs(ate.x - de.x) + 2 * r, h: Math.abs(ate.y - de.y) + 2 * r };
+    const parcial = pref.borracha.modo === "parcial";
+    let mudou = false;
+    const novos = [];
+    const apagados = new Set();
+    for (const el of ed.doc.els) {
+      if (el.trav || !(el.t === "traco" || el.t === "forma" || el.t === "conector") || !cruzam(caixa(el), zona)) {
+        novos.push(el);
+        continue;
+      }
+      if (el.t === "traco" && parcial) {
+        const pedacos = cortarTraco(el, pontos, r);
+        if (pedacos) {
+          mudou = true;
+          novos.push(...pedacos);
+        } else {
+          novos.push(el);
+        }
+        continue;
+      }
+      // Forma sem preenchimento só apaga ao passar na linha: o que está escrito dentro dela sai primeiro.
+      if (pontos.some((p) => acerta(el, p.x, p.y, r, true))) {
+        mudou = true;
+        apagados.add(el.id);
+      } else {
+        novos.push(el);
+      }
+    }
+    if (!mudou) return;
+    ed.doc.els = apagados.size ? novos.filter((e) => !(e.t === "conector" && (apagados.has(e.de) || apagados.has(e.para)))) : novos;
+    pedirBase();
+  }
+
+  /** Tira do traço os pontos dentro da borracha; devolve os pedaços que sobram (ou null se nada mudou). */
+  function cortarTraco(el, pontos, r) {
+    const m = r + el.larg * 0.35;
+    const pts = el.pts;
+    const n = pts.length / 3;
+    const dentro = new Array(n).fill(false);
+    let algum = false;
+    for (let i = 0; i < n; i++) {
+      const x = pts[i * 3], y = pts[i * 3 + 1];
+      for (const p of pontos) {
+        if (Math.abs(p.x - x) < m && Math.abs(p.y - y) < m && Math.hypot(p.x - x, p.y - y) < m) {
+          dentro[i] = true;
+          algum = true;
+          break;
+        }
+      }
+    }
+    if (!algum) {
+      // Segmentos longos (poucos pontos) que passam pela borracha.
+      for (let i = 0; i < n - 1 && !algum; i++) {
+        for (const p of pontos) {
+          if (F.distSeg(p.x, p.y, pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 3], pts[i * 3 + 4]) < m) {
+            const novos = subdividir(el, i);
+            return cortarTraco(novos, pontos, r) || [el];
+          }
+        }
+      }
+      return null;
+    }
+    const pedacos = [];
+    let atual = [];
+    for (let i = 0; i < n; i++) {
+      if (dentro[i]) {
+        if (atual.length >= 6) pedacos.push(atual);
+        atual = [];
+      } else {
+        atual.push(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]);
+      }
+    }
+    if (atual.length >= 6) pedacos.push(atual);
+    return pedacos.map((p, i) => ({ ...el, id: i === 0 ? el.id + "_" + novoId().slice(-4) : novoId(), pts: p }));
+  }
+
+  /** Insere pontos intermediários no segmento i (para a borracha parcial cortar linhas retas). */
+  function subdividir(el, i) {
+    const pts = el.pts;
+    const x1 = pts[i * 3], y1 = pts[i * 3 + 1], p1 = pts[i * 3 + 2];
+    const x2 = pts[i * 3 + 3], y2 = pts[i * 3 + 4], p2 = pts[i * 3 + 5];
+    const L = Math.hypot(x2 - x1, y2 - y1);
+    const passo = Math.max(1, pref.borracha.larg / 4 / ed.cam.z);
+    const k = Math.min(400, Math.ceil(L / passo));
+    const meio = [];
+    for (let j = 1; j < k; j++) meio.push(x1 + ((x2 - x1) * j) / k, y1 + ((y2 - y1) * j) / k, p1 + ((p2 - p1) * j) / k);
+    return { ...el, pts: [...pts.slice(0, i * 3 + 3), ...meio, ...pts.slice(i * 3 + 3)] };
+  }
+
+  // ------------------------------------------------------- redimensionar
+  function iniciarRedimensionar(alca) {
+    const sel = selecionados().filter((e) => !e.trav);
+    if (!sel.length) return;
+    const b = caixaDe(sel);
+    if (alca.id === "rot") {
+      const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+      const p = mundo(alca.x, alca.y);
+      ed.g = { tipo: "girar", c, a0: Math.atan2(p.y - c.y, p.x - c.x), ang: 0, antes: ed.doc.els, orig: new Map(sel.map((e) => [e.id, e])), mudou: false };
+      ed.sobre.style.cursor = "grabbing";
+      return;
+    }
+    // Imagens e PDFs mantêm a proporção pelos cantos (Shift inverte).
+    const proporcional = alca.id.length === 2 && sel.some((e) => e.t === "imagem" || e.t === "texto");
+    ed.g = { tipo: "redim", alca: alca.id, b0: b, antes: ed.doc.els, orig: new Map(sel.map((e) => [e.id, e])), mudou: false, proporcional };
+  }
+
+  /** Gira a seleção em volta do centro (Shift: de 15 em 15 graus; perto de 0/90/180/270 encaixa). */
+  function girar(p, passo15) {
+    const g = ed.g;
+    let ang = Math.atan2(p.y - g.c.y, p.x - g.c.x) - g.a0;
+    ang = Math.atan2(Math.sin(ang), Math.cos(ang));
+    const q = Math.PI / 12;
+    if (passo15) ang = Math.round(ang / q) * q;
+    else if (Math.abs(ang - Math.round(ang / (Math.PI / 2)) * (Math.PI / 2)) < (3 * Math.PI) / 180) ang = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
+    g.ang = ang;
+    g.mudou = true;
+    ed.doc.els = g.antes.map((el) => (g.orig.has(el.id) ? girarEl(g.orig.get(el.id), g.c, ang) : el));
+    pedirBase();
+    pedirSobre();
+  }
+
+  function girarEl(el, c, ang) {
+    const cos = Math.cos(ang), sin = Math.sin(ang);
+    const f = (x, y) => [c.x + (x - c.x) * cos - (y - c.y) * sin, c.y + (x - c.x) * sin + (y - c.y) * cos];
+    if (el.t === "traco") return transformarEl(el, f, 1, 1);
+    if (el.t === "forma") {
+      let gf = el.g;
+      if (gf.k === "solido" || gf.k === "eixos") gf = { k: "partes", ps: F.partes(gf, el.larg) };
+      gf = F.transformar(gf, f, 1, 1);
+      if (gf.k === "elipse") gf = { ...gf, a: (el.g.a || 0) + ang };
+      return { ...el, g: gf };
+    }
+    if (el.t === "texto" || el.t === "nota" || el.t === "imagem") {
+      // Não giram: só acompanham o centro da seleção.
+      const b = caixa(el);
+      const [nx, ny] = f(b.x + b.w / 2, b.y + b.h / 2);
+      return moverEl(el, nx - (b.x + b.w / 2), ny - (b.y + b.h / 2));
+    }
+    return el;
+  }
+
+  function redimensionar(p, proporcional) {
+    const g = ed.g;
+    const b = g.b0;
+    let x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h;
+    if (g.alca.includes("w")) x0 = Math.min(p.x, x1 - 4 / ed.cam.z);
+    if (g.alca.includes("e")) x1 = Math.max(p.x, x0 + 4 / ed.cam.z);
+    if (g.alca.includes("n")) y0 = Math.min(p.y, y1 - 4 / ed.cam.z);
+    if (g.alca.includes("s")) y1 = Math.max(p.y, y0 + 4 / ed.cam.z);
+    let sx = (x1 - x0) / (b.w || 1), sy = (y1 - y0) / (b.h || 1);
+    if (proporcional && g.alca.length === 2) {
+      const s = Math.max(sx, sy);
+      sx = sy = s;
+      if (g.alca.includes("w")) x0 = x1 - b.w * s; else x1 = x0 + b.w * s;
+      if (g.alca.includes("n")) y0 = y1 - b.h * s; else y1 = y0 + b.h * s;
+    }
+    const f = (x, y) => [x0 + (x - b.x) * sx, y0 + (y - b.y) * sy];
+    g.mudou = true;
+    ed.doc.els = g.antes.map((el) => (g.orig.has(el.id) ? transformarEl(g.orig.get(el.id), f, sx, sy) : el));
+    pedirBase();
+    pedirSobre();
+  }
+
+  // ======================================================================
+  // Roda do mouse, teclado, colar
+  // ======================================================================
+  function aoRolar(e) {
+    if (!ed) return;
+    e.preventDefault();
+    const s = posEvento(e);
+    const fator = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? ed.h : 1;
+    if (e.ctrlKey || e.metaKey) {
+      zoomEm(Math.exp((-e.deltaY * fator) / 400), s.x, s.y);
+    } else {
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
+      ed.cam.x += (dx * fator) / ed.cam.z;
+      ed.cam.y += (dy * fator) / ed.cam.z;
+      camMudou();
+    }
+  }
+
+  const digitando = (e) => {
+    const t = e.target;
+    return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+  };
+
+  function aoTeclar(e) {
+    if (!ed || digitando(e) || !document.getElementById("modal-fundo").hidden) return;
+    const k = e.key;
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (k === " ") {
+      e.preventDefault();
+      if (!ed.espaco) { ed.espaco = true; atualizarCursor(); }
+      return;
+    }
+    if (ctrl) {
+      const kl = k.toLowerCase();
+      const acoes = {
+        z: () => (e.shiftKey ? refazer() : desfazer()),
+        y: refazer,
+        d: duplicar,
+        a: selecionarTudo,
+        c: () => copiar(),
+        x: () => copiar(true),
+        s: () => salvar({ miniatura: true }),
+        0: () => definirZoom(1),
+        "=": () => zoomEm(1.25),
+        "+": () => zoomEm(1.25),
+        "-": () => zoomEm(0.8),
+        e: exportar,
+      };
+      if (acoes[kl]) {
+        e.preventDefault();
+        acoes[kl]();
+      }
+      return;
+    }
+    if (e.altKey) return;
+    if (k === "Tab") {
+      e.preventDefault();
+      alternarBarras();
+      return;
+    }
+    if (k === "Escape") {
+      if (ed.g) cancelarGesto();
+      else if (ed.sel.size) { ed.sel.clear(); atualizarContexto(); }
+      else if (ed.ferramenta !== "selecionar") escolherFerramenta("selecionar");
+      pedirSobre();
+      return;
+    }
+    if (k === "Delete" || k === "Backspace") {
+      e.preventDefault();
+      apagarSelecao();
+      return;
+    }
+    if (k === "!" || (e.shiftKey && e.code === "Digit1")) { enquadrar(caixaDe(ed.doc.els)); return; }
+    if (k === "@" || (e.shiftKey && e.code === "Digit2")) { const s = selecionados(); if (s.length) enquadrar(caixaDe(s)); return; }
+    if (k === "]") { ordem(1); return; }
+    if (k === "[") { ordem(-1); return; }
+    if (k === "+" || k === "=") { zoomEm(1.25); return; }
+    if (k === "-") { zoomEm(0.8); return; }
+    if (k === "?") { ajuda(); return; }
+    if (k.startsWith("Arrow") && ed.sel.size) {
+      e.preventDefault();
+      const passo = (e.shiftKey ? 10 : 1) / ed.cam.z;
+      const dx = k === "ArrowLeft" ? -passo : k === "ArrowRight" ? passo : 0;
+      const dy = k === "ArrowUp" ? -passo : k === "ArrowDown" ? passo : 0;
+      aplicar(ed.doc.els.map((el) => (ed.sel.has(el.id) && !el.trav ? moverEl(el, dx, dy) : el)));
+      return;
+    }
+    // Números: cores da ferramenta atual.
+    if (/^[1-9]$/.test(k) && !e.shiftKey) {
+      const i = Number(k) - 1;
+      const f = ed.ferramenta;
+      const paleta = f === "marca" ? CORES_MARCA : f === "nota" ? CORES_NOTA : CORES.map((c) => c.c);
+      const alvo = f === "formas" ? pref.formas : pref[f];
+      if (alvo && "cor" in alvo && paleta[i]) {
+        alvo.cor = paleta[i];
+        gravarPref();
+        desenharOpcoes();
+      }
+      return;
+    }
+    const kl = k.toLowerCase();
+    const acao = ACOES_TECLA.find((a) => atalhos[a.id] === kl);
+    if (!acao) return;
+    if (acao.id !== "estilo" && acao.id !== "inserir") {
+      e.preventDefault();
+      escolherFerramenta(acao.id);
+    } else if (acao.id === "estilo") {
+      e.preventDefault();
+      const alvo = ed.ferramenta === "formas" ? pref.formas : pref.caneta;
+      alvo.estilo = proximoEstilo(alvo.estilo);
+      gravarPref();
+      if (ed.ferramenta !== "formas" && ed.ferramenta !== "caneta") escolherFerramenta("caneta");
+      else desenharOpcoes();
+      avisar(`Linha: ${NOMES_ESTILO[alvo.estilo]}`);
+    } else {
+      e.preventDefault();
+      inserirArquivos();
+    }
+  }
+
+  function aoSoltarTecla(e) {
+    if (!ed) return;
+    if (e.key === " ") {
+      ed.espaco = false;
+      atualizarCursor();
+    }
+  }
+
+  async function aoColar(e) {
+    if (!ed || digitando(e) || !document.getElementById("modal-fundo").hidden) return;
+    const dados = e.clipboardData;
+    if (!dados) return;
+    const arquivo = [...dados.files].find((f) => f.type.startsWith("image/"));
+    if (arquivo) {
+      e.preventDefault();
+      const ext = (arquivo.type.split("/")[1] || "png").replace("jpeg", "jpg");
+      const base64 = await new Promise((ok, erro) => {
+        const leitor = new FileReader();
+        leitor.onload = () => ok(String(leitor.result).split(",")[1]);
+        leitor.onerror = erro;
+        leitor.readAsDataURL(arquivo);
+      });
+      try {
+        const arq = await invoke("salvar_imagem", { quadro: ed.id, base64, ext: ["png", "jpg", "gif", "webp", "bmp"].includes(ext) ? ext : "png" });
+        await inserir({ itens: [{ tipo: "imagem", arq, nome: "imagem colada" }], erros: [] }, ed.ponteiro);
+      } catch (erro) {
+        avisar(String(erro), true);
+      }
+      return;
+    }
+    const texto = dados.getData("text/plain");
+    if (texto === "[quadro]" || (!texto && Quadros.areaGlobal)) {
+      e.preventDefault();
+      colarInterno();
+    } else if (texto && texto.trim()) {
+      e.preventDefault();
+      const p = ed.ponteiro ? mundo(ed.ponteiro.x, ed.ponteiro.y) : mundo(ed.w / 2, ed.h / 2);
+      const el = { id: novoId(), t: "texto", x: p.x, y: p.y, txt: texto.trim(), cor: pref.texto.cor, tam: pref.texto.tam };
+      aplicar([...ed.doc.els, el]);
+      escolherFerramenta("selecionar");
+      ed.sel = new Set([el.id]);
+      atualizarContexto();
+    }
+  }
+
+  // ======================================================================
+  // PDFs e imagens
+  // ======================================================================
+  function carregando(texto) {
+    const c = ed && ed.raiz.querySelector(".qd-carregando");
+    if (!c) return;
+    c.hidden = !texto;
+    c.querySelector("span").textContent = texto || "";
+  }
+
+  async function importarCaminhos(caminhos, telaPos) {
+    if (!ed) return;
+    const id = ed.id;
+    carregando(caminhos.some((c) => /\.pdf$/i.test(c)) ? "Convertendo o PDF…" : "Importando…");
+    try {
+      const r = await invoke("importar_arquivos", { quadro: id, caminhos });
+      if (ed && ed.id === id) await inserir(r, telaPos);
+    } catch (erro) {
+      avisar(String(erro), true);
+    } finally {
+      carregando(null);
+    }
+  }
+
+  // ---------------------------------------------------------------- arquivos pelo seletor do sistema (Android)
+  /** Abre o seletor de arquivos do sistema e devolve os arquivos escolhidos. */
+  function escolherNoSistema() {
+    return new Promise((ok) => {
+      const campo = document.createElement("input");
+      campo.type = "file";
+      campo.multiple = true;
+      campo.accept = "application/pdf,image/*";
+      campo.style.display = "none";
+      document.body.appendChild(campo);
+      campo.onchange = () => { ok([...campo.files]); campo.remove(); };
+      campo.oncancel = () => { ok([]); campo.remove(); };
+      campo.click();
+    });
+  }
+
+  function paraBase64(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
+  let pdfjs = null;
+  async function carregarPdfJs() {
+    if (!pdfjs) {
+      pdfjs = await import("./pdfjs/pdf.min.mjs");
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs/pdf.worker.min.mjs", location.href).href;
+    }
+    return pdfjs;
+  }
+
+  /** PDF → PNG de cada página com o pdf.js (mesma resolução do PC: 2 pixels por unidade do Windows). */
+  async function converterPdfWeb(quadro, bytes, aoProgredir) {
+    const lib = await carregarPdfJs();
+    const base = new URL("pdfjs/", location.href).href;
+    const tarefa = lib.getDocument({
+      data: bytes, cMapUrl: base + "cmaps/", cMapPacked: true,
+      standardFontDataUrl: base + "standard_fonts/", wasmUrl: base + "wasm/",
+    });
+    const doc = await tarefa.promise;
+    const paginas = [];
+    try {
+      for (let i = 1; i <= doc.numPages; i++) {
+        aoProgredir && aoProgredir(i, doc.numPages);
+        const pag = await doc.getPage(i);
+        // Mesmas medidas do leitor de PDF do Windows: 1/96 de polegada (o pdf.js usa pontos, 1/72).
+        const v1 = pag.getViewport({ scale: 96 / 72 });
+        const escala = Math.min(2 * 96 / 72, 4096 / Math.max(v1.width, v1.height) * 96 / 72);
+        const v = pag.getViewport({ scale: escala });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(v.width));
+        canvas.height = Math.max(1, Math.round(v.height));
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await pag.render({ canvas, canvasContext: ctx, viewport: v }).promise;
+        const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
+        const b64 = paraBase64(new Uint8Array(await blob.arrayBuffer()));
+        const arq = await invoke("salvar_imagem", { quadro, base64: b64, ext: "png" });
+        paginas.push({ arq, w: v1.width, h: v1.height });
+        pag.cleanup();
+      }
+    } finally {
+      tarefa.destroy();
+    }
+    return paginas;
+  }
+
+  /** Arquivos (objetos File) → o mesmo resultado que o comando importar_arquivos do PC. */
+  async function importarArquivosWeb(arquivos, telaPos) {
+    if (!ed || !arquivos.length) return;
+    const id = ed.id;
+    const r = { itens: [], erros: [] };
+    try {
+      for (const arq of arquivos) {
+        const nome = arq.name || "arquivo";
+        try {
+          const bytes = new Uint8Array(await arq.arrayBuffer());
+          if (/\.pdf$/i.test(nome) || arq.type === "application/pdf") {
+            carregando("Convertendo o PDF…");
+            const paginas = await converterPdfWeb(id, bytes, (i, n) => carregando(`Convertendo o PDF… página ${i} de ${n}`));
+            r.itens.push({ tipo: "pdf", nome, paginas });
+          } else if (/^image\//.test(arq.type) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(nome)) {
+            carregando("Importando…");
+            let ext = (nome.match(/\.(png|jpe?g|gif|webp|bmp)$/i) || [])[1] || (arq.type.split("/")[1] || "png");
+            ext = ext.toLowerCase().replace("jpeg", "jpg");
+            const a = await invoke("salvar_imagem", { quadro: id, base64: paraBase64(bytes), ext });
+            r.itens.push({ tipo: "imagem", arq: a, nome });
+          } else {
+            r.erros.push(`${nome}: tipo de arquivo não suportado (use PDF ou imagem)`);
+          }
+        } catch (erro) {
+          r.erros.push(`${nome}: ${erro && erro.message ? erro.message : erro}`);
+        }
+      }
+      if (ed && ed.id === id) await inserir(r, telaPos);
+    } finally {
+      carregando(null);
+    }
+  }
+
+  async function inserirArquivos() {
+    if (!ed) return;
+    if (ANDROID) {
+      await importarArquivosWeb(await escolherNoSistema());
+      return;
+    }
+    const id = ed.id;
+    carregando("Escolha o PDF ou a imagem…");
+    try {
+      const r = await invoke("escolher_arquivos", { quadro: id });
+      if (r && ed && ed.id === id) await inserir(r);
+    } catch (erro) {
+      avisar(String(erro), true);
+    } finally {
+      carregando(null);
+    }
+  }
+
+  async function inserir(r, telaPos) {
+    for (const erro of r.erros || []) avisar(erro, true);
+    if (!r.itens || !r.itens.length) return;
+    const soltouEmCima = telaPos && telaPos.x >= 0;
+    const centro = soltouEmCima ? mundo(telaPos.x, telaPos.y) : mundo(ed.w / 2, ed.h / 2);
+    const paginas = [];
+    const topo = [];
+    let y = soltouEmCima ? centro.y : ed.cam.y + 40 / ed.cam.z;
+    // PDF pelo botão num quadro que já tem coisas: vai para o lado, sem cobrir nada.
+    // PDF: cada página vai numa página do quadro. Pelo botão, começa na primeira página livre;
+    // arrastado, começa na página onde foi solto.
+    const nAntes = numPaginas(ed.doc.els, ed.doc.paginas);
+    let pagQuadro = soltouEmCima ? Math.max(0, Math.floor(centro.y / PAG_PASSO)) : paginaTemConteudo(nAntes - 1) ? nAntes : nAntes - 1;
+    let deslocamento = 0;
+    let primeira = null;
+    for (const item of r.itens) {
+      if (item.tipo === "pdf") {
+        // Páginas lado a lado na vertical, como num leitor de PDF.
+        item.paginas.forEach((p, i) => {
+          // Página maior que A4 (ex.: slide deitado) é reduzida para caber na folha.
+          const k = Math.min(1, PAG_W / p.w, PAG_H / p.h);
+          const w = p.w * k, h = p.h * k;
+          const el = { id: novoId(), t: "imagem", x: (PAG_W - w) / 2, y: pagQuadro * PAG_PASSO + (PAG_H - h) / 2, w, h, arq: p.arq, trav: true, pdf: item.nome, pag: i + 1 };
+          if (config.pdfPreto) el.escuro = true; // "PDFs com fundo preto" ligado em Configurações
+          pagQuadro++;
+          paginas.push(el);
+          if (!primeira) primeira = el;
+        });
+      } else {
+        const img = imagem(item.arq);
+        try { await img.decode(); } catch { /* mostra mesmo assim */ }
+        const nw = img.naturalWidth || 400, nh = img.naturalHeight || 300;
+        const maxW = Math.min(nw, (ed.w * 0.55) / ed.cam.z), maxH = (ed.h * 0.6) / ed.cam.z;
+        const s = Math.min(1, maxW / nw, maxH / nh);
+        const w = nw * s, h = nh * s;
+        topo.push({ id: novoId(), t: "imagem", x: centro.x - w / 2 + deslocamento, y: centro.y - h / 2 + deslocamento, w, h, arq: item.arq });
+        deslocamento += 30 / ed.cam.z;
+      }
+    }
+    // Páginas de PDF ficam no fundo (acima de outras páginas), para escrever por cima.
+    let i = 0;
+    while (i < ed.doc.els.length && ed.doc.els[i].pdf) i++;
+    aplicar([...ed.doc.els.slice(0, i), ...paginas, ...ed.doc.els.slice(i), ...topo], Math.max(nAntes, pagQuadro));
+    if (primeira) {
+      const z = ed.cam.z;
+      ed.cam = { z, x: PAG_W / 2 - ed.w / 2 / z, y: Math.floor(primeira.y / PAG_PASSO) * PAG_PASSO - 40 / z };
+      camMudou();
+      escolherFerramenta("caneta");
+    } else if (topo.length) {
+      escolherFerramenta("selecionar");
+      ed.sel = new Set(topo.map((e) => e.id));
+      atualizarContexto();
+    }
+  }
+
+  async function ouvirArquivos() {
+    if (ouvindoArquivos || !window.__TAURI__ || !window.__TAURI__.event) return;
+    ouvindoArquivos = true;
+    const { listen } = window.__TAURI__.event;
+    const naJanela = (pos) => {
+      const r = window.devicePixelRatio || 1;
+      return { x: pos.x / r, y: pos.y / r };
+    };
+    await listen("tauri://drag-enter", () => {
+      if (ed) { ed.soltando = true; pedirSobre(); }
+      else if (ui.aba === "quadros") document.querySelector(".qd-lista")?.classList.add("soltando");
+    });
+    await listen("tauri://drag-leave", () => {
+      if (ed) { ed.soltando = false; pedirSobre(); }
+      document.querySelector(".qd-lista")?.classList.remove("soltando");
+    });
+    await listen("tauri://drag-drop", async (ev) => {
+      const caminhos = (ev.payload && ev.payload.paths) || [];
+      document.querySelector(".qd-lista")?.classList.remove("soltando");
+      if (ed) {
+        ed.soltando = false;
+        pedirSobre();
+        const j = naJanela(ev.payload.position || { x: -1, y: -1 });
+        const r = ed.sobre.getBoundingClientRect();
+        await importarCaminhos(caminhos, { x: j.x - r.left, y: j.y - r.top });
+      } else if (ui.aba === "quadros") {
+        // Na lista: cada PDF vira um quadro novo com o nome do arquivo.
+        const pdfs = caminhos.filter((c) => /\.pdf$/i.test(c));
+        if (!pdfs.length) {
+          avisar("Arraste um PDF para criar um quadro com ele.", true);
+          return;
+        }
+        const nome = pdfs[0].split(/[\\/]/).pop().replace(/\.pdf$/i, "");
+        try {
+          const id = await invoke("criar_quadro", { nome });
+          await abrir(id);
+          await importarCaminhos(pdfs, null);
+        } catch (erro) {
+          avisar(String(erro), true);
+        }
+      }
+    });
+  }
+
+  // ======================================================================
+  // Popovers da barra de cima: cenas e fundo
+  // ======================================================================
+  function fecharPopovers() {
+    if (!ed) return;
+    ed.raiz.querySelectorAll(".qd-pop").forEach((p) => p.remove());
+  }
+
+  function popover(botao, html, ligar) {
+    const aberto = ed.raiz.querySelector(`.qd-pop[data-de="${botao.dataset.acao}"]`);
+    fecharPopovers();
+    if (aberto) return;
+    const pop = document.createElement("div");
+    pop.className = "qd-pop";
+    pop.dataset.de = botao.dataset.acao;
+    pop.innerHTML = html;
+    ed.raiz.appendChild(pop);
+    const r = botao.getBoundingClientRect(), rr = ed.raiz.getBoundingClientRect();
+    pop.style.top = `${r.bottom - rr.top + 8}px`;
+    pop.style.left = `${Math.min(r.left - rr.left, rr.width - pop.offsetWidth - 10)}px`;
+    ligar(pop);
+  }
+
+  function popoverCenas(botao) {
+    const desenhar = () => {
+      const cenas = ed.doc.cenas;
+      return `<h4>Cenas</h4><p class="qd-dica">Guarde partes do quadro para voltar a elas com um clique.</p>
+        <div class="qd-cenas">${cenas.length ? cenas
+          .map((c, i) => `<div class="qd-cena"><button class="qd-cena-ir" data-ir="${i}">${esc(c.nome)}</button>
+            <button class="qd-icone" data-renomear="${i}" title="Renomear">${svg("lapis")}</button>
+            <button class="qd-icone perigo" data-tirar="${i}" title="Remover">${svg("lixo")}</button></div>`)
+          .join("") : '<p class="qd-dica">Nenhuma cena ainda.</p>'}</div>
+        <button class="botao primario" data-nova>${svg("mais")}Guardar a vista atual</button>`;
+    };
+    popover(botao, desenhar(), function ligar(pop) {
+      const refazer = () => { pop.innerHTML = desenhar(); ligar(pop); };
+      pop.querySelector("[data-nova]").onclick = () => {
+        ed.doc.cenas.push({ nome: `Cena ${ed.doc.cenas.length + 1}`, ...ed.cam });
+        ed.conteudoSujo = ed.editado = true;
+        agendarSalvar();
+        refazer();
+      };
+      pop.querySelectorAll("[data-ir]").forEach((b) => (b.onclick = () => {
+        const c = ed.doc.cenas[Number(b.dataset.ir)];
+        ed.cam = { x: c.x, y: c.y, z: c.z };
+        camMudou();
+      }));
+      pop.querySelectorAll("[data-tirar]").forEach((b) => (b.onclick = () => {
+        ed.doc.cenas.splice(Number(b.dataset.tirar), 1);
+        agendarSalvar();
+        refazer();
+      }));
+      pop.querySelectorAll("[data-renomear]").forEach((b) => (b.onclick = () => {
+        const i = Number(b.dataset.renomear);
+        const linha = b.closest(".qd-cena");
+        linha.innerHTML = `<input class="campo" value="${esc(ed.doc.cenas[i].nome)}" maxlength="60">`;
+        const campo = linha.querySelector("input");
+        campo.focus();
+        campo.select();
+        const ok = () => {
+          if (campo.value.trim()) ed.doc.cenas[i].nome = campo.value.trim();
+          agendarSalvar();
+          refazer();
+        };
+        campo.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") ok(); if (e.key === "Escape") refazer(); };
+        campo.onblur = ok;
+      }));
+    });
+  }
+
+  function popoverFundo(botao) {
+    const desenhar = () => {
+      const f = ed.doc.fundo;
+      const opc = (attr, valor, nome, atual) => `<button class="qd-chip ${atual === valor ? "ativo" : ""}" ${attr}="${valor}">${nome}</button>`;
+      return `<h4>Tema (vale para todos os quadros)</h4>
+        <div class="qd-linha">${opc("data-tema", "claro", "Claro", f.tema)}${opc("data-tema", "escuro", "Escuro", f.tema)}</div>
+        <h4>Fundo do quadro</h4>
+        <div class="qd-linha">${opc("data-padrao", "pontos", "Pontos", f.padrao)}${opc("data-padrao", "quadriculado", "Quadriculado", f.padrao)}
+        ${opc("data-padrao", "pautado", "Pautado", f.padrao)}${opc("data-padrao", "liso", "Liso", f.padrao)}</div>`;
+    };
+    popover(botao, desenhar(), function ligar(pop) {
+      pop.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = () => {
+        ed.doc.fundo.tema = config.tema = b.dataset.tema;
+        gravarConfig();
+        ed.conteudoSujo = ed.editado = true;
+        ed.raiz.classList.toggle("fundo-escuro", ed.doc.fundo.tema === "escuro");
+        agendarSalvar();
+        pedirBase();
+        pop.innerHTML = desenhar();
+        ligar(pop);
+      }));
+      pop.querySelectorAll("[data-padrao]").forEach((b) => (b.onclick = () => {
+        ed.doc.fundo.padrao = b.dataset.padrao;
+        ed.conteudoSujo = ed.editado = true;
+        agendarSalvar();
+        pedirBase();
+        pop.innerHTML = desenhar();
+        ligar(pop);
+      }));
+    });
+  }
+
+  function ajuda() {
+    const linhas = [
+      [teclaDe("selecionar"), "Selecionar (clique, arraste para selecionar várias)"],
+      [teclaDe("caneta"), "Caneta (sente a pressão da mesa digitalizadora)"],
+      [teclaDe("marca"), "Marca-texto"],
+      [teclaDe("borracha"), `Borracha (aperte ${teclaDe("borracha")} de novo: parte do traço ↔ traço inteiro)`],
+      [teclaDe("laser"), "Caneta laser"],
+      [teclaDe("formas"), "Formas prontas (Shift: proporção 1:1)"],
+      [teclaDe("texto"), "Texto"],
+      [teclaDe("nota"), "Nota adesiva"],
+      [teclaDe("conector"), "Conector (arraste de um objeto até outro)"],
+      [`${teclaDe("mao")} / Espaço`, "Mover a tela (segure o Espaço com outra ferramenta)"],
+      [teclaDe("inserir"), "Inserir PDF ou imagem (ou arraste o arquivo para o quadro)"],
+      [teclaDe("estilo"), "Linha contínua → tracejada → pontilhada (caneta e formas)"],
+      ["1 – 9", "Cor da ferramenta atual"],
+      ["Segurar no fim", "Traço vira forma perfeita (círculo, quadrado, triângulo, seta…)"],
+      ["Ctrl + Z / Ctrl + Y", "Desfazer / refazer"],
+      ["Ctrl + C / X / V", "Copiar / recortar / colar (também cola imagens e textos)"],
+      ["Ctrl + D", "Duplicar"],
+      ["Ctrl + A", "Selecionar tudo"],
+      ["Delete", "Apagar seleção"],
+      ["[  ]", "Enviar para trás / trazer para frente"],
+      ["Setas", "Mover a seleção (Shift: 10x)"],
+      ["Bolinha embaixo", "Girar a seleção (Shift: de 15 em 15°)"],
+      ["Ctrl + roda", "Zoom (roda sozinha rola; Shift + roda rola para o lado)"],
+      ["Shift + 1 / Shift + 2", "Ver tudo / ver a seleção"],
+      ["Ctrl + 0", "Zoom 100%"],
+      ["Ctrl + E", "Exportar como PNG"],
+      ["Esc", "Cancelar / tirar seleção / voltar para Selecionar"],
+      ["Tab", "Ocultar / mostrar as barras de ferramentas"],
+    ];
+    abrirModal(`<h2>Atalhos do quadro</h2>
+      <p class="subtitulo">Na caneta da mesa digitalizadora, a ponta de borracha (ou o botão lateral) apaga. As teclas de uma letra podem ser trocadas em Configurações.</p>
+      <div class="qd-atalhos">${linhas.map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>
+      <div class="rodape-modal"><button class="botao primario" data-fechar>Entendi</button></div>`, { largo: true });
+    document.querySelector("#modal [data-fechar]").onclick = fecharModal;
+  }
+
+  // ======================================================================
+  // Abrir e fechar o editor
+  // ======================================================================
+  /** Esconde a barra de ferramentas da esquerda e a de opções de baixo (os atalhos continuam valendo). */
+  function aplicarBarras() {
+    if (!ed) return;
+    ed.raiz.classList.toggle("sem-barras", !!pref.semBarras);
+    const b = ed.raiz.querySelector('[data-acao="barras"]');
+    if (b) b.classList.toggle("ativo", !!pref.semBarras);
+  }
+  function alternarBarras() {
+    pref.semBarras = !pref.semBarras;
+    gravarPref();
+    aplicarBarras();
+    avisar(pref.semBarras ? "Barras ocultas (Tab mostra de novo)" : "Barras visíveis");
+  }
+
+  function htmlEditor(nome) {
+    const ferramentas = FERRAMENTAS.map((f) => `<button class="qd-ferramenta" data-ferramenta="${f.id}" title="${f.nome} (${teclaDe(f.id)})">${svg(f.id)}<kbd>${teclaDe(f.id)}</kbd></button>`).join("");
+    return `
+      <div class="qd-barra">
+        <button class="qd-icone" data-acao="voltar" title="Voltar para a lista de quadros">${svg("voltar")}</button>
+        <button class="qd-nome" data-acao="renomear" title="Renomear">${esc(nome)}</button>
+        <span class="qd-salvo" data-salvo>Salvo</span>
+        <span class="qd-espaco"></span>
+        <button class="qd-icone" data-acao="desfazer" title="Desfazer (Ctrl+Z)" disabled>${svg("desfazer")}</button>
+        <button class="qd-icone" data-acao="refazer" title="Refazer (Ctrl+Y)" disabled>${svg("refazer")}</button>
+        <span class="qd-sep"></span>
+        <button class="qd-icone" data-acao="menos" title="Diminuir zoom (−)">${svg("menos")}</button>
+        <button class="qd-zoom" data-acao="enquadrar" data-zoom title="Ver tudo (Shift+1)">100%</button>
+        <button class="qd-icone" data-acao="mais" title="Aumentar zoom (+)">${svg("mais")}</button>
+        <span class="qd-sep"></span>
+        <button class="qd-icone" data-acao="pagMais" title="Adicionar uma página depois desta">${svg("pagMais")}</button>
+        <button class="qd-icone" data-acao="pagMenos" title="Apagar esta página (Ctrl+Z desfaz)">${svg("pagMenos")}</button>
+        <span class="qd-sep"></span>
+        <button class="qd-icone" data-acao="cenas" title="Cenas">${svg("cenas")}</button>
+        <button class="qd-icone" data-acao="fundo" title="Fundo do quadro">${svg("fundo")}</button>
+        <button class="qd-icone" data-acao="inserir" title="Inserir PDF ou imagem (${teclaDe("inserir")})">${svg("inserir")}</button>
+        <button class="qd-icone" data-acao="exportar" title="Exportar como PNG (Ctrl+E)">${svg("exportar")}</button>
+        <button class="qd-icone" data-acao="barras" title="Ocultar/mostrar as barras de ferramentas (Tab)">${svg("barras")}</button>
+        <button class="qd-icone" data-acao="ajuda" title="Atalhos (?)">${svg("ajuda")}</button>
+      </div>
+      <div class="qd-area">
+        <canvas class="qd-base"></canvas>
+        <canvas class="qd-sobre"></canvas>
+        <div class="qd-ferramentas">${ferramentas}</div>
+        <div class="qd-opcoes" hidden></div>
+        <div class="qd-contexto" hidden></div>
+        <div class="qd-carregando" hidden><div class="qd-giro"></div><span></span></div>
+      </div>`;
+  }
+
+  window.addEventListener("popstate", () => {
+    if (ed) fechar().then(() => desenharLista(document.getElementById("pagina")));
+  });
+
+  async function abrir(id) {
+    let q;
+    try {
+      q = await invoke("abrir_quadro", { id });
+    } catch (erro) {
+      avisar(String(erro), true);
+      return;
+    }
+    if (ed) await fechar();
+    let doc = {};
+    try { doc = q.dados ? JSON.parse(q.dados) : {}; } catch { avisar("O conteúdo deste quadro estava corrompido; abrindo vazio.", true); }
+    doc = {
+      v: 1,
+      // O tema (claro/escuro) é o mesmo para todos os quadros e vem de Configurações.
+      fundo: { padrao: "pontos", ...(doc.fundo || {}), tema: config.tema },
+      cenas: Array.isArray(doc.cenas) ? doc.cenas : [],
+      els: Array.isArray(doc.els) ? doc.els : [],
+      cam: doc.cam,
+      modo: doc.modo,
+      paginas: doc.paginas,
+    };
+    const pagina = document.getElementById("pagina");
+    document.querySelector(".app").classList.add("modo-quadro");
+    pagina.innerHTML = `<div class="qd ${doc.fundo.tema === "escuro" ? "fundo-escuro" : ""}">${htmlEditor(q.nome)}</div>`;
+    const raiz = pagina.querySelector(".qd");
+    const base = raiz.querySelector(".qd-base"), sobre = raiz.querySelector(".qd-sobre");
+    ed = {
+      id: q.id, nome: q.nome, raiz, base, sobre, ctxBase: base.getContext("2d"), ctxSobre: sobre.getContext("2d"),
+      dpr: 1, w: 1, h: 1, doc, cam: { x: 0, y: 0, z: 1 }, sel: new Set(), ferramenta: "caneta",
+      hist: [], futuro: [], g: null, laser: [], laserFim: null, toques: new Map(), ultimaCaneta: -1e9,
+      ultimaMini: Date.now(), pendente: false, editando: null, ponteiro: null, espaco: false,
+    };
+    ligarEditor();
+    history[history.state && history.state.quadro ? "replaceState" : "pushState"]({ quadro: q.id }, "");
+    aplicarBarras();
+    redimensionarTela();
+    let converteu = false;
+    if (doc.modo !== "paginas") {
+      doc.els = converterParaPaginas(doc.els);
+      doc.modo = "paginas";
+      doc.cam = null;
+      converteu = doc.els.length > 0;
+    }
+    if (doc.cam && doc.cam.z) {
+      ed.cam = { x: doc.cam.x, y: doc.cam.y, z: doc.cam.z };
+    } else {
+      inicioPaginas();
+    }
+    escolherFerramenta("caneta");
+    camMudou();
+    ed.camSuja = false;
+    clearTimeout(ed.timerSalvar);
+    ed.pendente = false;
+    estadoSalvo("Salvo");
+    if (converteu) {
+      ed.conteudoSujo = ed.editado = true;
+      agendarSalvar();
+    }
+    ouvirArquivos();
+  }
+
+  function redimensionarTela() {
+    if (!ed) return;
+    const area = ed.raiz.querySelector(".qd-area");
+    const r = area.getBoundingClientRect();
+    ed.dpr = window.devicePixelRatio || 1;
+    ed.w = Math.max(1, r.width);
+    ed.h = Math.max(1, r.height);
+    for (const c of [ed.base, ed.sobre]) {
+      c.width = Math.round(ed.w * ed.dpr);
+      c.height = Math.round(ed.h * ed.dpr);
+      c.style.width = `${ed.w}px`;
+      c.style.height = `${ed.h}px`;
+    }
+    pedirBase();
+    pedirSobre();
+    posicionarContexto();
+  }
+
+  function ligarEditor() {
+    const r = ed.raiz;
+    const sobre = ed.sobre;
+    sobre.addEventListener("pointerdown", aoPressionar);
+    sobre.addEventListener("pointermove", aoMover);
+    sobre.addEventListener("pointerup", aoSoltar);
+    sobre.addEventListener("pointercancel", (e) => { if (ed) { ed.toques.delete(e.pointerId); cancelarGesto(); } });
+    // Se a janela perder o ponteiro no meio do traço, conclui o gesto em vez de travar o quadro.
+    sobre.addEventListener("lostpointercapture", (e) => { if (ed && ed.g && ed.g.tipo !== "pinca") aoSoltar(e); });
+    sobre.addEventListener("pointerleave", () => { if (ed && !ed.g) { ed.ponteiro = null; ed.passando = null; pedirSobre(); } });
+    sobre.addEventListener("wheel", aoRolar, { passive: false });
+    sobre.addEventListener("contextmenu", (e) => e.preventDefault());
+    sobre.addEventListener("dblclick", (e) => {
+      if (!ed || ed.ferramenta !== "selecionar") return;
+      const s = posEvento(e), p = mundo(s.x, s.y);
+      const el = elementoEm(p.x, p.y, { travados: false });
+      if (el && (el.t === "texto" || el.t === "nota" || el.t === "forma")) editarTexto(el);
+    });
+    ed.observador = new ResizeObserver(() => redimensionarTela());
+    ed.observador.observe(r.querySelector(".qd-area"));
+    r.querySelectorAll("[data-ferramenta]").forEach((b) => (b.onclick = () => escolherFerramenta(b.dataset.ferramenta)));
+    const acoes = {
+      voltar: () => voltarParaLista(),
+      renomear: () => renomearAqui(),
+      desfazer, refazer,
+      menos: () => zoomEm(0.8),
+      mais: () => zoomEm(1.25),
+      enquadrar: () => enquadrar(caixaDe(ed.doc.els)),
+      cenas: (b) => popoverCenas(b),
+      fundo: (b) => popoverFundo(b),
+      inserir: inserirArquivos,
+      exportar,
+      ajuda,
+      barras: () => alternarBarras(),
+      pagMais: () => adicionarPagina(),
+      pagMenos: () => apagarPagina(),
+    };
+    r.querySelectorAll(".qd-barra [data-acao]").forEach((b) => (b.onclick = () => acoes[b.dataset.acao](b)));
+    r.addEventListener("pointerdown", (e) => {
+      if (!e.target.closest(".qd-pop") && !e.target.closest(".qd-barra")) fecharPopovers();
+    });
+  }
+
+  function renomearAqui() {
+    const botao = ed.raiz.querySelector(".qd-nome");
+    const campo = document.createElement("input");
+    campo.className = "qd-nome-campo";
+    campo.value = ed.nome;
+    campo.maxLength = 120;
+    botao.replaceWith(campo);
+    campo.focus();
+    campo.select();
+    let feito = false;
+    const concluir = async (gravar) => {
+      if (feito) return;
+      feito = true;
+      const nome = campo.value.trim();
+      if (gravar && nome && nome !== ed.nome) {
+        try {
+          await invoke("renomear_quadro", { id: ed.id, nome });
+          ed.nome = nome;
+        } catch (erro) {
+          avisar(String(erro), true);
+        }
+      }
+      botao.textContent = ed.nome;
+      campo.replaceWith(botao);
+    };
+    campo.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") concluir(true);
+      if (e.key === "Escape") concluir(false);
+    };
+    campo.onblur = () => concluir(true);
+  }
+
+  async function fechar() {
+    if (!ed) return;
+    terminarEdicao();
+    const e = ed;
+    await salvar({ miniatura: !!e.editado });
+    e.observador.disconnect();
+    if (e.raf) cancelAnimationFrame(e.raf);
+    clearTimeout(e.timerForma);
+    clearTimeout(e.timerSalvar);
+    if (ed === e) ed = null;
+    document.querySelector(".app").classList.remove("modo-quadro");
+    lista.itens = null;
+  }
+
+  async function voltarParaLista() {
+    // No Android o botão "voltar" do sistema também fecha o quadro (veja popstate em abrir()).
+    if (history.state && history.state.quadro) {
+      history.back();
+      return;
+    }
+    await fechar();
+    desenharLista(document.getElementById("pagina"));
+  }
+
+  // ======================================================================
+  // Lista de quadros
+  // ======================================================================
+  function quando(texto) {
+    const [d, h = ""] = texto.split(" ");
+    const [a, m, dia] = d.split("-");
+    const data = new Date(Number(a), Number(m) - 1, Number(dia));
+    const hojeD = new Date();
+    const mesmoDia = data.toDateString() === hojeD.toDateString();
+    const ontem = new Date(hojeD.getFullYear(), hojeD.getMonth(), hojeD.getDate() - 1).toDateString() === data.toDateString();
+    const hora = h.slice(0, 5);
+    if (mesmoDia) return `hoje às ${hora}`;
+    if (ontem) return `ontem às ${hora}`;
+    return `${dia}/${m}/${a}`;
+  }
+
+  async function recarregarLista() {
+    try {
+      lista.itens = await invoke("listar_quadros");
+    } catch (erro) {
+      lista.itens = [];
+      avisar(String(erro), true);
+    }
+  }
+
+  async function desenharLista(pagina) {
+    document.querySelector(".app").classList.remove("modo-quadro");
+    if (!lista.itens) await recarregarLista();
+    if (ed || ui.aba !== "quadros") return;
+    const itens = lista.itens.filter((q) => !lista.busca || combina(`${q.nome} ${q.texto}`, lista.busca));
+    pagina.innerHTML = `
+      <div class="qd-lista">
+        <div class="linha-ferramentas qd-lista-topo">
+          <div class="busca"><i>${icone("busca")}</i>
+            <input class="campo" id="qd-busca" placeholder="Buscar nos quadros (nome, textos, PDFs)…" value="${esc(lista.busca)}"></div>
+          <button class="botao primario" id="qd-novo">${svg("mais")}Novo quadro</button>
+        </div>
+        <p class="suave qd-lista-dica">${ANDROID
+          ? "Dentro de um quadro, use o botão de inserir para escrever por cima de um PDF ou de uma imagem."
+          : "Arraste um PDF para cá para criar um quadro com ele, ou para dentro de um quadro aberto."}</p>
+        ${lista.itens.length === 0 ? `
+          <div class="cartao qd-vazio">${svg("vazio")}<h3>Nenhum quadro ainda</h3>
+            <p class="suave">Crie um quadro para escrever com a caneta, desenhar formas e anotar em cima dos PDFs.</p>
+            <button class="botao primario" id="qd-novo-2">${svg("mais")}Criar o primeiro quadro</button></div>` : ""}
+        ${lista.itens.length && !itens.length ? `<p class="suave">Nenhum quadro encontrado para “${esc(lista.busca)}”.</p>` : ""}
+        <div class="qd-grade">${itens
+          .map((q) => `
+            <div class="qd-card" data-id="${q.id}" tabindex="0">
+              <div class="qd-mini">${q.miniatura ? `<img src="${q.miniatura}" alt="">` : svg("vazio")}</div>
+              <div class="qd-card-info">
+                <strong title="${esc(q.nome)}">${esc(q.nome)}</strong>
+                <span>Editado ${quando(q.atualizado)}</span>
+              </div>
+              <div class="qd-card-acoes">
+                <button class="qd-icone" data-renomear="${q.id}" title="Renomear">${svg("lapis")}</button>
+                <button class="qd-icone" data-duplicar="${q.id}" title="Duplicar">${svg("duplicar")}</button>
+                <button class="qd-icone perigo" data-excluir="${q.id}" title="Excluir">${svg("lixo")}</button>
+              </div>
+            </div>`)
+          .join("")}</div>
+      </div>`;
+    const busca = pagina.querySelector("#qd-busca");
+    busca.oninput = () => {
+      lista.busca = busca.value;
+      const pos = busca.selectionStart;
+      desenharLista(pagina).then(() => {
+        const b = pagina.querySelector("#qd-busca");
+        if (b) { b.focus(); b.setSelectionRange(pos, pos); }
+      });
+    };
+    pagina.querySelectorAll("#qd-novo, #qd-novo-2").forEach((b) => (b.onclick = novoQuadro));
+    pagina.querySelectorAll(".qd-card").forEach((c) => {
+      c.onclick = (e) => { if (!e.target.closest("button")) abrir(Number(c.dataset.id)); };
+      c.onkeydown = (e) => { if (e.key === "Enter") abrir(Number(c.dataset.id)); };
+    });
+    pagina.querySelectorAll("[data-renomear]").forEach((b) => (b.onclick = () => renomearDaLista(Number(b.dataset.renomear))));
+    pagina.querySelectorAll("[data-duplicar]").forEach((b) => (b.onclick = async () => {
+      const q = lista.itens.find((x) => x.id === Number(b.dataset.duplicar));
+      try {
+        await invoke("duplicar_quadro", { id: q.id, nome: `${q.nome} (cópia)` });
+        await recarregarLista();
+        desenharLista(pagina);
+      } catch (erro) {
+        avisar(String(erro), true);
+      }
+    }));
+    pagina.querySelectorAll("[data-excluir]").forEach((b) => (b.onclick = async () => {
+      const q = lista.itens.find((x) => x.id === Number(b.dataset.excluir));
+      const ok = await confirmar("Excluir quadro?", `O quadro <strong>${esc(q.nome)}</strong> e os PDFs e imagens dentro dele serão apagados de vez. Isso não pode ser desfeito.`, "Excluir");
+      if (!ok) return;
+      try {
+        await invoke("excluir_quadro", { id: q.id });
+        await recarregarLista();
+        desenharLista(pagina);
+        avisar("Quadro excluído.");
+      } catch (erro) {
+        avisar(String(erro), true);
+      }
+    }));
+  }
+
+  function formularioNome(titulo, valor, rotulo) {
+    return new Promise((ok) => {
+      const m = abrirModal(`<h2>${esc(titulo)}</h2>
+        <input class="campo grande" id="qd-nome" maxlength="120" value="${esc(valor)}" placeholder="Ex.: Física — Ondulatória">
+        <div class="rodape-modal"><button class="botao fantasma" data-r="0">Cancelar</button><button class="botao primario" data-r="1">${esc(rotulo)}</button></div>`);
+      const campo = m.querySelector("#qd-nome");
+      setTimeout(() => campo.select(), 40);
+      const fim = (sim) => { const v = campo.value.trim(); fecharModal(); ok(sim && v ? v : null); };
+      m.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => fim(b.dataset.r === "1")));
+      campo.onkeydown = (e) => { if (e.key === "Enter") fim(true); };
+    });
+  }
+
+  async function novoQuadro() {
+    const nome = await formularioNome("Novo quadro", `Quadro ${(lista.itens || []).length + 1}`, "Criar");
+    if (!nome) return;
+    try {
+      const id = await invoke("criar_quadro", { nome });
+      await abrir(id);
+    } catch (erro) {
+      avisar(String(erro), true);
+    }
+  }
+
+  async function renomearDaLista(id) {
+    const q = lista.itens.find((x) => x.id === id);
+    const nome = await formularioNome("Renomear quadro", q.nome, "Salvar");
+    if (!nome) return;
+    try {
+      await invoke("renomear_quadro", { id, nome });
+      await recarregarLista();
+      desenharLista(document.getElementById("pagina"));
+    } catch (erro) {
+      avisar(String(erro), true);
+    }
+  }
+
+  // ------------------------------------------------------- eventos globais
+  document.addEventListener("keydown", aoTeclar);
+  document.addEventListener("keyup", aoSoltarTecla);
+  document.addEventListener("paste", aoColar);
+  window.addEventListener("blur", () => { if (ed) { ed.espaco = false; atualizarCursor(); } });
+
+  return {
+    /** Chamado por `desenhar()` do app.js quando a aba Quadros está aberta. */
+    desenhar(pagina, novaAba) {
+      ouvirArquivos();
+      if (ed) return;
+      if (novaAba) lista.itens = null;
+      desenharLista(pagina);
+    },
+    /** Saindo da aba: grava e fecha o quadro aberto. */
+    sair() {
+      if (ed) fechar();
+      document.querySelector(".app").classList.remove("modo-quadro");
+    },
+    aberto: () => !!ed,
+    /** Atalhos de uma tecla, editados em Configurações. */
+    atalhos: {
+      lista: () => ACOES_TECLA.map((a) => ({ id: a.id, nome: a.nome, tecla: nomeTecla(atalhos[a.id]), padrao: nomeTecla(a.padrao) })),
+      /** Grava a tecla; se outra ação já usava essa tecla, as duas trocam. Devolve o nome da outra ação ou null. */
+      definir(id, tecla) {
+        const k = String(tecla || "").toLowerCase();
+        if (!teclaLivre(k)) throw new Error("Use uma letra (ou 0 , . ; / ' \\ `). Números de 1 a 9, Espaço, + - ? [ ] já têm outra função.");
+        const outra = ACOES_TECLA.find((a) => a.id !== id && atalhos[a.id] === k);
+        if (outra) atalhos[outra.id] = atalhos[id];
+        atalhos[id] = k;
+        gravarAtalhos();
+        return outra ? { nome: outra.nome, tecla: nomeTecla(atalhos[outra.id]) } : null;
+      },
+      restaurar() {
+        for (const a of ACOES_TECLA) atalhos[a.id] = a.padrao;
+        gravarAtalhos();
+      },
+    },
+    /** Tema dos quadros e fundo preto dos PDFs, editados em Configurações. */
+    config: {
+      ler: () => ({ ...config }),
+      definir(chave, valor) {
+        config[chave] = valor;
+        gravarConfig();
+      },
+    },
+    areaGlobal: null,
+    /** Só para inspeção nos testes automatizados. */
+    _teste: { pdfWeb: (arquivos) => importarArquivosWeb(arquivos, null), els: () => (ed ? ed.doc.els : []), cam: () => ed && ed.cam, paginas: () => ed && numPaginas(ed.doc.els, ed.doc.paginas), importar: (c, pos) => importarCaminhos(c, pos) },
+  };
+})();

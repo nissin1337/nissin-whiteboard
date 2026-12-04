@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="escuro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Nissin Whiteboard</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <div class="app">
+    <main class="conteudo">
+      <header class="topo nw-topo">
+        <div class="nw-marca">
+          <img src="icone.png" alt="">
+          <h1>Nissin Whiteboard</h1>
+        </div>
+        <div class="nw-acoes">
+          <button class="botao fantasma" id="botao-controle" title="Copiar os quadros do Controle de Estudos"><i data-icone="baixar"></i><span>Importar do Controle de Estudos</span></button>
+          <button class="qd-icone" id="botao-tema" title="Tema"></button>
+          <button class="qd-icone" id="botao-config" title="Configurações"><i data-icone="engrenagem"></i></button>
+        </div>
+      </header>
+      <section id="pagina" class="pagina"></section>
+    </main>
+  </div>
+
+  <div id="modal-fundo" class="modal-fundo" hidden>
+    <div id="modal" class="modal" role="dialog" aria-modal="true"></div>
+  </div>
+  <div id="avisos" class="avisos"></div>
+
+  <script src="formas.js"></script>
+  <script src="quadro.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

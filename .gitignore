@@ -1,0 +1,13 @@
+/target
+/node_modules
+*.exe
+*.apk
+*.aab
+*.db
+*.jks
+*.keystore
+keystore.properties
+/gen/android/app/build
+/gen/android/.gradle
+/gen/android/build
+/gen/android/local.properties
