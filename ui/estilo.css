@@ -596,6 +596,40 @@ label.rotulo-campo { display: block; font-size: 13px; color: var(--suave); margi
 .qd-ferramenta:hover { background: var(--cartao-2); color: var(--texto); }
 .qd-ferramenta.ativo { background: var(--gradiente); color: var(--texto-destaque); box-shadow: var(--sombra-destaque); }
 .qd.sem-barras .qd-ferramentas, .qd.sem-barras .qd-opcoes { display: none !important; }
+
+/* Barra de rolagem das páginas (direita) */
+.qd-rolagem {
+  position: absolute; right: 4px; top: 14px; bottom: 14px; width: 24px; z-index: 3;
+  cursor: pointer; touch-action: none; user-select: none;
+}
+.qd-rolagem.cabe-tudo { display: none; }
+.qd-rol-trilho {
+  position: relative; height: 100%; width: 6px; margin: 0 auto; border-radius: 3px;
+  background: rgba(128, 140, 160, .2);
+}
+.qd-rol-marcas i {
+  position: absolute; left: -3px; width: 12px; height: 2px; margin-top: -1px; border-radius: 1px;
+  background: rgba(128, 140, 160, .5);
+}
+.qd-rol-cursor {
+  position: absolute; left: -4px; width: 14px; border-radius: 7px;
+  background: var(--destaque); opacity: .7; transition: opacity .15s;
+  box-shadow: 0 1px 4px rgba(5, 15, 30, .3);
+}
+.qd-rolagem:hover .qd-rol-cursor, .qd-rolagem.arrastando .qd-rol-cursor { opacity: 1; }
+.qd-rol-num {
+  position: absolute; right: 20px; top: 50%; transform: translateY(-50%); pointer-events: none;
+  padding: 2px 7px; border-radius: 9px; white-space: nowrap;
+  background: var(--cartao); border: 1px solid var(--borda); color: var(--suave);
+  font: 600 11.5px var(--fonte-num); font-variant-numeric: tabular-nums; opacity: .9;
+  box-shadow: 0 2px 8px rgba(5, 15, 30, .18); transition: font-size .12s, padding .12s;
+}
+.qd-rolagem.arrastando .qd-rol-num { font-size: 16px; padding: 5px 11px; color: var(--texto); opacity: 1; }
+.android .qd-rolagem { width: 32px; right: 2px; }
+.android .qd-rol-trilho { width: 8px; }
+.android .qd-rol-cursor { left: -5px; width: 18px; border-radius: 9px; }
+.android .qd-rol-num { right: 26px; opacity: 0; transition: opacity .25s, font-size .12s, padding .12s; }
+.android .qd-rolagem.mostrando .qd-rol-num, .android .qd-rolagem.arrastando .qd-rol-num { opacity: 1; }
 .qd-icone.ativo { color: var(--ouro); }
 .qd-ferramenta kbd { position: absolute; right: 3px; bottom: 2px; font: 600 8.5px var(--fonte); opacity: .55; }
 

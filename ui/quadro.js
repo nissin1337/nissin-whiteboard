@@ -571,7 +571,8 @@ const Quadros = (() => {
     if (b) { x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + b.w); } // conteúdo que sobra para os lados continua alcançável
     const y0 = 0, y1 = n * PAG_PASSO - PAG_VAO;
     const m = 40 / ed.cam.z, vw = ed.w / ed.cam.z, vh = ed.h / ed.cam.z;
-    if (vw >= x1 - x0 + 2 * m) ed.cam.x = (x0 + x1) / 2 - vw / 2;
+    // Cabe tudo na largura: a folha fica no meio da tela (só desvia o mínimo para mostrar o que sobra dos lados).
+    if (vw >= x1 - x0 + 2 * m) ed.cam.x = limitar(PAG_W / 2 - vw / 2, x1 + m - vw, x0 - m);
     else ed.cam.x = limitar(ed.cam.x, x0 - m, x1 + m - vw);
     if (vh >= y1 - y0 + 2 * m) ed.cam.y = y0 - m;
     else ed.cam.y = limitar(ed.cam.y, y0 - m, y1 + m - vh);
@@ -580,7 +581,7 @@ const Quadros = (() => {
   /** Vista inicial: topo da primeira página, ocupando bem a largura da tela. */
   function inicioPaginas() {
     // Celular: a página ocupa quase toda a largura; no PC e no tablet sobra espaço para as barras.
-    const z = limitar((ed.w - (ed.w < 760 ? 60 : 220)) / PAG_W, 0.3, 1.4);
+    const z = limitar((ed.w - (ed.w < 760 ? 84 : 220)) / PAG_W, 0.3, 1.4); // 84: sobra lugar para a barra de rolagem
     ed.cam = { z, x: PAG_W / 2 - ed.w / 2 / z, y: -40 / z };
   }
 
@@ -668,6 +669,115 @@ const Quadros = (() => {
   function irParaPagina(i) {
     ed.cam.y = i * PAG_PASSO - 40 / ed.cam.z;
     camMudou();
+  }
+
+  // ----------------------------------------------------------------------
+  // Barra de rolagem das páginas (lado direito): mostra onde a tela está e
+  // arrastar o cursor percorre as páginas rápido.
+  // ----------------------------------------------------------------------
+  const ROL_MIN = 34; // altura mínima do cursor, em px (fácil de pegar com o dedo)
+
+  /** Faixa vertical que a tela percorre, em coordenadas do quadro. */
+  function faixaRolagem() {
+    const n = numPaginas(ed.doc.els, ed.doc.paginas);
+    const m = 40 / ed.cam.z, vh = ed.h / ed.cam.z;
+    const y0 = -m, total = n * PAG_PASSO - PAG_VAO + 2 * m;
+    return { n, y0, total, vh };
+  }
+
+  /** Posição e tamanho do cursor na trilha, em px. */
+  function medidasCursor(f, H) {
+    let alto = Math.min(H, (H * f.vh) / f.total);
+    let topo = (H * (ed.cam.y - f.y0)) / f.total;
+    if (alto < ROL_MIN) { topo += alto / 2 - ROL_MIN / 2; alto = ROL_MIN; }
+    return { topo: limitar(topo, 0, H - alto), alto };
+  }
+
+  function atualizarRolagem() {
+    const r = ed.raiz.querySelector("[data-rolagem]");
+    if (!r) return;
+    const trilho = r.querySelector(".qd-rol-trilho"), H = trilho.clientHeight;
+    if (!H) return;
+    const f = faixaRolagem();
+    // Marcas entre as páginas (só refaz quando o número de páginas ou a altura mudam).
+    const chave = `${f.n}|${H}|${Math.round(f.y0)}`;
+    if (r.dataset.chave !== chave) {
+      r.dataset.chave = chave;
+      const marcas = r.querySelector(".qd-rol-marcas");
+      let html = "";
+      if (f.n <= 120) {
+        for (let i = 1; i < f.n; i++) {
+          const y = ((i * PAG_PASSO - PAG_VAO / 2 - f.y0) / f.total) * H;
+          html += `<i style="top:${y.toFixed(1)}px"></i>`;
+        }
+      }
+      marcas.innerHTML = html;
+    }
+    const c = medidasCursor(f, H);
+    const cursor = r.querySelector(".qd-rol-cursor");
+    cursor.style.top = `${c.topo}px`;
+    cursor.style.height = `${c.alto}px`;
+    r.querySelector(".qd-rol-num").textContent = `${paginaAtual() + 1}/${f.n}`;
+    r.classList.toggle("cabe-tudo", f.vh >= f.total);
+    // No celular o número da página aparece só enquanto a tela anda (para não cobrir a página).
+    if (ANDROID && ed.rolY !== ed.cam.y) {
+      if (ed.rolY !== undefined) {
+        r.classList.add("mostrando");
+        clearTimeout(ed.timerRol);
+        ed.timerRol = setTimeout(() => r.classList.remove("mostrando"), 1200);
+      }
+      ed.rolY = ed.cam.y;
+    }
+  }
+
+  function ligarRolagem() {
+    const r = ed.raiz.querySelector("[data-rolagem]");
+    const trilho = r.querySelector(".qd-rol-trilho");
+    let arraste = null;
+    // Leva o cursor para que o topo dele fique em `topo` (px da trilha).
+    const moverPara = (topo) => {
+      const H = trilho.clientHeight, f = faixaRolagem(), c = medidasCursor(f, H);
+      // O centro do cursor na trilha corresponde ao centro da tela no quadro.
+      const centro = limitar(topo + c.alto / 2, 0, H);
+      ed.cam.y = f.y0 + (centro / H) * f.total - f.vh / 2;
+      camMudou();
+    };
+    r.addEventListener("pointerdown", (e) => {
+      if (!ed || e.button > 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const t = trilho.getBoundingClientRect();
+      const c = medidasCursor(faixaRolagem(), t.height);
+      const y = e.clientY - t.top;
+      // Clicou fora do cursor: pula para lá e continua arrastando de onde clicou.
+      const pegou = y >= c.topo && y <= c.topo + c.alto ? y - c.topo : c.alto / 2;
+      arraste = { id: e.pointerId, pegou };
+      r.setPointerCapture(e.pointerId);
+      r.classList.add("arrastando");
+      moverPara(y - pegou);
+    });
+    r.addEventListener("pointermove", (e) => {
+      if (!ed || !arraste || e.pointerId !== arraste.id) return;
+      const t = trilho.getBoundingClientRect();
+      moverPara(e.clientY - t.top - arraste.pegou);
+    });
+    const soltar = (e) => {
+      if (!arraste || e.pointerId !== arraste.id) return;
+      arraste = null;
+      r.classList.remove("arrastando");
+    };
+    r.addEventListener("pointerup", soltar);
+    r.addEventListener("pointercancel", soltar);
+    r.addEventListener("lostpointercapture", soltar);
+    // A roda do mouse em cima da barra rola o quadro normalmente.
+    r.addEventListener("wheel", (e) => {
+      if (!ed) return;
+      e.preventDefault();
+      const fator = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? ed.h : 1;
+      ed.cam.y += (e.deltaY * fator) / ed.cam.z;
+      camMudou();
+    }, { passive: false });
+    r.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
   /** Nova página em branco depois da que está na tela; as de baixo descem. */
@@ -758,6 +868,7 @@ const Quadros = (() => {
     const ctx = ed.ctxBase, dpr = ed.dpr, { x, y, z } = ed.cam;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     desenharFundo(ctx, ed.w, ed.h, ed.cam, ed.doc.fundo, numPaginas(ed.doc.els, ed.doc.paginas));
+    atualizarRolagem();
     ctx.setTransform(dpr * z, 0, 0, dpr * z, -x * z * dpr, -y * z * dpr);
     const v = visivel();
     const ocultos = ed.g && ed.g.ocultos;
@@ -2812,6 +2923,9 @@ const Quadros = (() => {
         <canvas class="qd-base"></canvas>
         <canvas class="qd-sobre"></canvas>
         <div class="qd-ferramentas">${ferramentas}</div>
+        <div class="qd-rolagem" data-rolagem title="Arraste para percorrer as páginas">
+          <div class="qd-rol-trilho"><div class="qd-rol-marcas"></div><div class="qd-rol-cursor"><span class="qd-rol-num"></span></div></div>
+        </div>
         <div class="qd-opcoes" hidden></div>
         <div class="qd-contexto" hidden></div>
         <div class="qd-carregando" hidden><div class="qd-giro"></div><span></span></div>
@@ -2919,6 +3033,7 @@ const Quadros = (() => {
       const el = elementoEm(p.x, p.y, { travados: false });
       if (el && (el.t === "texto" || el.t === "nota" || el.t === "forma")) editarTexto(el);
     });
+    ligarRolagem();
     ed.observador = new ResizeObserver(() => redimensionarTela());
     ed.observador.observe(r.querySelector(".qd-area"));
     r.querySelectorAll("[data-ferramenta]").forEach((b) => (b.onclick = () => escolherFerramenta(b.dataset.ferramenta)));
