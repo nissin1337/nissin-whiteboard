@@ -712,6 +712,8 @@ label.rotulo-campo { display: block; font-size: 13px; color: var(--suave); margi
   .nw-marca h1 { font-size: 18px; }
   .pagina { padding: 4px 14px 24px; }
   .qd-lista-topo { flex-wrap: wrap; }
+  .qd-lista-topo .busca { flex: 1 1 100%; max-width: none; }
+  .qd-lista-topo .botao { flex: 1; justify-content: center; }
   .qd-grade { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .qd-barra { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   .qd-barra::-webkit-scrollbar { display: none; }
@@ -724,3 +726,10 @@ label.rotulo-campo { display: block; font-size: 13px; color: var(--suave); margi
 .android .qd-ferramenta kbd { display: none; }
 .android .qd-barra { padding-top: env(safe-area-inset-top); height: calc(52px + env(safe-area-inset-top)); }
 .android .qd-card-acoes { opacity: 1; }
+
+/* Botão de PDF na barra de ferramentas (Android) */
+.qd-ferr-sep { height: 1px; background: var(--borda); margin: 4px 6px; }
+.qd-ferr-pdf { flex-direction: column; gap: 1px; height: 48px; color: var(--ouro); }
+.qd-ferr-pdf svg { width: 19px; height: 19px; }
+.qd-ferr-pdf span { font: 700 9px var(--fonte); letter-spacing: .4px; }
+#qd-abrir-pdf svg { width: 17px; height: 17px; }

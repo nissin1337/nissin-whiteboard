@@ -2740,7 +2740,9 @@ const Quadros = (() => {
   }
 
   function htmlEditor(nome) {
-    const ferramentas = FERRAMENTAS.map((f) => `<button class="qd-ferramenta" data-ferramenta="${f.id}" title="${f.nome} (${teclaDe(f.id)})">${svg(f.id)}<kbd>${teclaDe(f.id)}</kbd></button>`).join("");
+    const ferramentas = FERRAMENTAS.map((f) => `<button class="qd-ferramenta" data-ferramenta="${f.id}" title="${f.nome} (${teclaDe(f.id)})">${svg(f.id)}<kbd>${teclaDe(f.id)}</kbd></button>`).join("")
+      // No Android o botão de inserir da barra de cima fica escondido no fim (a barra rola); aqui ele fica à vista.
+      + (ANDROID ? `<span class="qd-ferr-sep"></span><button class="qd-ferramenta qd-ferr-pdf" data-inserir title="Inserir PDF ou imagem">${svg("inserir")}<span>PDF</span></button>` : "");
     return `
       <div class="qd-barra">
         <button class="qd-icone" data-acao="voltar" title="Voltar para a lista de quadros">${svg("voltar")}</button>
@@ -2878,6 +2880,7 @@ const Quadros = (() => {
     ed.observador = new ResizeObserver(() => redimensionarTela());
     ed.observador.observe(r.querySelector(".qd-area"));
     r.querySelectorAll("[data-ferramenta]").forEach((b) => (b.onclick = () => escolherFerramenta(b.dataset.ferramenta)));
+    r.querySelectorAll("[data-inserir]").forEach((b) => (b.onclick = () => inserirArquivos()));
     const acoes = {
       voltar: () => voltarParaLista(),
       renomear: () => renomearAqui(),
@@ -2887,7 +2890,7 @@ const Quadros = (() => {
       enquadrar: () => enquadrar(caixaDe(ed.doc.els)),
       cenas: (b) => popoverCenas(b),
       fundo: (b) => popoverFundo(b),
-      inserir: inserirArquivos,
+      inserir: () => inserirArquivos(),
       exportar,
       ajuda,
       barras: () => alternarBarras(),
@@ -2992,10 +2995,11 @@ const Quadros = (() => {
         <div class="linha-ferramentas qd-lista-topo">
           <div class="busca"><i>${icone("busca")}</i>
             <input class="campo" id="qd-busca" placeholder="Buscar nos quadros (nome, textos, PDFs)…" value="${esc(lista.busca)}"></div>
+          ${ANDROID ? `<button class="botao" id="qd-abrir-pdf">${svg("inserir")}Abrir PDF</button>` : ""}
           <button class="botao primario" id="qd-novo">${svg("mais")}Novo quadro</button>
         </div>
         <p class="suave qd-lista-dica">${ANDROID
-          ? "Dentro de um quadro, use o botão de inserir para escrever por cima de um PDF ou de uma imagem."
+          ? "Toque em “Abrir PDF” para criar um quadro com um PDF, ou no botão PDF dentro de um quadro."
           : "Arraste um PDF para cá para criar um quadro com ele, ou para dentro de um quadro aberto."}</p>
         ${lista.itens.length === 0 ? `
           <div class="cartao qd-vazio">${svg("vazio")}<h3>Nenhum quadro ainda</h3>
@@ -3028,6 +3032,8 @@ const Quadros = (() => {
       });
     };
     pagina.querySelectorAll("#qd-novo, #qd-novo-2").forEach((b) => (b.onclick = novoQuadro));
+    const abrirPdf = pagina.querySelector("#qd-abrir-pdf");
+    if (abrirPdf) abrirPdf.onclick = novoQuadroComPdf;
     pagina.querySelectorAll(".qd-card").forEach((c) => {
       c.onclick = (e) => { if (!e.target.closest("button")) abrir(Number(c.dataset.id)); };
       c.onkeydown = (e) => { if (e.key === "Enter") abrir(Number(c.dataset.id)); };
@@ -3069,6 +3075,19 @@ const Quadros = (() => {
       m.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => fim(b.dataset.r === "1")));
       campo.onkeydown = (e) => { if (e.key === "Enter") fim(true); };
     });
+  }
+
+  /** Android: escolhe um PDF e cria um quadro com ele (no PC isso é arrastar o PDF para a lista). */
+  async function novoQuadroComPdf() {
+    const arquivos = (await escolherNoSistema()).filter((a) => /\.pdf$/i.test(a.name) || a.type === "application/pdf");
+    if (!arquivos.length) return;
+    try {
+      const id = await invoke("criar_quadro", { nome: arquivos[0].name.replace(/\.pdf$/i, "") || "PDF" });
+      await abrir(id);
+      await importarArquivosWeb(arquivos);
+    } catch (erro) {
+      avisar(String(erro), true);
+    }
   }
 
   async function novoQuadro() {
