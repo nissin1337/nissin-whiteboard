@@ -78,6 +78,10 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // Bibliotecas nativas compactadas dentro do APK: o download fica com menos da metade.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
 }
 
 kotlin {
