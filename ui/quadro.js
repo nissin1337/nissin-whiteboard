@@ -1477,7 +1477,7 @@ const Quadros = (() => {
         <button class="qd-chip ${pref.borracha.modo === "objeto" ? "ativo" : ""}" data-modo="objeto">Traço inteiro</button>` + sep +
         botoesLarguras(pref.tamanhos.borracha, pref.borracha.larg, "data-larg", false, "borracha");
     } else if (f === "laser") {
-      html = '<span class="qd-dica">Aponte e desenhe: os traços somem 3 s depois que você levanta a caneta e não ficam salvos.</span>';
+      html = '<span class="qd-dica">Aponte e desenhe: os traços somem pouco depois que você para de desenhar (escrever de novo segura eles) e não ficam salvos.</span>';
     } else if (f === "formas") {
       const grupos = {};
       for (const item of F.BIBLIOTECA) (grupos[item.grupo] = grupos[item.grupo] || []).push(item);
@@ -2030,6 +2030,30 @@ const Quadros = (() => {
         }
         if (g.forma && g.forma.k === "linha") {
           g.forma = F.linhaReta({ x: g.forma.pts[0], y: g.forma.pts[1] }, mundo(s.x, s.y), g.forma.s || 0);
+          pedirSobre();
+          break;
+        }
+        // Forma pronta e a caneta continua encostada: mexer estica/encolhe a forma (o lado
+        // oposto ao da caneta fica parado), em vez de voltar a desenhar.
+        if (g.forma) {
+          if (!g.formaBase) {
+            const b = F.caixaPartes(F.partes(g.forma, g.larg));
+            const a = mundo(g.ancora.x, g.ancora.y);
+            g.formaBase = {
+              forma: g.forma, a, w: b.w, h: b.h,
+              ox: a.x >= b.x + b.w / 2 ? b.x : b.x + b.w,
+              oy: a.y >= b.y + b.h / 2 ? b.y : b.y + b.h,
+            };
+          }
+          const B = g.formaBase, p = mundo(s.x, s.y);
+          const min = 10 / ed.cam.z;
+          const fator = (pv, av, o, tam) => {
+            let den = av - o;
+            if (Math.abs(den) < Math.max(tam * 0.5, min)) den = Math.sign(den || 1) * Math.max(tam * 0.5, min);
+            return Math.max(0.05, 1 + (pv - av) / den);
+          };
+          const sx = fator(p.x, B.a.x, B.ox, B.w), sy = fator(p.y, B.a.y, B.oy, B.h);
+          g.forma = F.transformar(B.forma, (x, y) => [B.ox + (x - B.ox) * sx, B.oy + (y - B.oy) * sy], sx, sy);
           pedirSobre();
           break;
         }
