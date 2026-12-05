@@ -693,7 +693,8 @@ const Quadros = (() => {
     }
     aplicar(novos, Math.max(1, n - 1));
     irParaPagina(Math.min(p, Math.max(1, n - 1) - 1));
-    avisar(n === 1 ? "Página limpa (Ctrl+Z desfaz)" : `Página ${p + 1} apagada (Ctrl+Z desfaz)`);
+    const desfaz = ANDROID ? "o botão desfazer volta" : "Ctrl+Z desfaz";
+    avisar(n === 1 ? `Página limpa (${desfaz})` : `Página ${p + 1} apagada (${desfaz})`);
   }
 
   /** Mesa (fora das páginas) e as páginas com o padrão do fundo. */
@@ -2736,7 +2737,7 @@ const Quadros = (() => {
     pref.semBarras = !pref.semBarras;
     gravarPref();
     aplicarBarras();
-    avisar(pref.semBarras ? "Barras ocultas (Tab mostra de novo)" : "Barras visíveis");
+    avisar(pref.semBarras ? (ANDROID ? "Barras ocultas (o mesmo botão mostra de novo)" : "Barras ocultas (Tab mostra de novo)") : "Barras visíveis");
   }
 
   function htmlEditor(nome) {
@@ -2747,6 +2748,9 @@ const Quadros = (() => {
       <div class="qd-barra">
         <button class="qd-icone" data-acao="voltar" title="Voltar para a lista de quadros">${svg("voltar")}</button>
         <button class="qd-nome" data-acao="renomear" title="Renomear">${esc(nome)}</button>
+        ${ANDROID ? `<button class="qd-icone" data-acao="barras" title="Ocultar/mostrar as barras de ferramentas">${svg("barras")}</button>
+        <button class="qd-icone" data-acao="pagMais" title="Adicionar uma página depois desta">${svg("pagMais")}</button>
+        <button class="qd-icone" data-acao="pagMenos" title="Apagar esta página">${svg("pagMenos")}</button>` : ""}
         <span class="qd-salvo" data-salvo>Salvo</span>
         <span class="qd-espaco"></span>
         <button class="qd-icone" data-acao="desfazer" title="Desfazer (Ctrl+Z)" disabled>${svg("desfazer")}</button>
@@ -2756,14 +2760,14 @@ const Quadros = (() => {
         <button class="qd-zoom" data-acao="enquadrar" data-zoom title="Ver tudo (Shift+1)">100%</button>
         <button class="qd-icone" data-acao="mais" title="Aumentar zoom (+)">${svg("mais")}</button>
         <span class="qd-sep"></span>
-        <button class="qd-icone" data-acao="pagMais" title="Adicionar uma página depois desta">${svg("pagMais")}</button>
+        ${ANDROID ? "" : `<button class="qd-icone" data-acao="pagMais" title="Adicionar uma página depois desta">${svg("pagMais")}</button>
         <button class="qd-icone" data-acao="pagMenos" title="Apagar esta página (Ctrl+Z desfaz)">${svg("pagMenos")}</button>
-        <span class="qd-sep"></span>
+        <span class="qd-sep"></span>`}
         <button class="qd-icone" data-acao="cenas" title="Cenas">${svg("cenas")}</button>
         <button class="qd-icone" data-acao="fundo" title="Fundo do quadro">${svg("fundo")}</button>
         <button class="qd-icone" data-acao="inserir" title="Inserir PDF ou imagem (${teclaDe("inserir")})">${svg("inserir")}</button>
         <button class="qd-icone" data-acao="exportar" title="Exportar como PNG (Ctrl+E)">${svg("exportar")}</button>
-        <button class="qd-icone" data-acao="barras" title="Ocultar/mostrar as barras de ferramentas (Tab)">${svg("barras")}</button>
+        ${ANDROID ? "" : `<button class="qd-icone" data-acao="barras" title="Ocultar/mostrar as barras de ferramentas (Tab)">${svg("barras")}</button>`}
         <button class="qd-icone" data-acao="ajuda" title="Atalhos (?)">${svg("ajuda")}</button>
       </div>
       <div class="qd-area">
