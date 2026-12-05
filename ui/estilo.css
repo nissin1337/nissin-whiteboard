@@ -719,7 +719,7 @@ label.rotulo-campo { display: block; font-size: 13px; color: var(--suave); margi
   .qd-barra::-webkit-scrollbar { display: none; }
   .qd-salvo { display: none; }
   .qd-nome { max-width: 150px; flex-shrink: 0; }
-  .qd-opcoes { max-width: calc(100% - 24px); overflow-x: auto; justify-content: flex-start; bottom: 10px; }
+  .qd-opcoes { bottom: 10px; }
   .qd-ferramentas { left: 8px; }
 }
 /* Android: botões um pouco maiores para o dedo; sem as letras de atalho. */
@@ -733,3 +733,28 @@ label.rotulo-campo { display: block; font-size: 13px; color: var(--suave); margi
 .qd-ferr-pdf svg { width: 19px; height: 19px; }
 .qd-ferr-pdf span { font: 700 9px var(--fonte); letter-spacing: .4px; }
 #qd-abrir-pdf svg { width: 17px; height: 17px; }
+
+/* Barra de cima: em telas estreitas, o que não cabe vai para o menu "⋯". */
+.qd-so-estreito { display: none !important; }
+@media (max-width: 759px) {
+  .qd-so-largo { display: none !important; }
+  .qd-so-estreito { display: inline-flex !important; }
+  /* Barra de opções: quebra em linhas em vez de passar da tela. */
+  .qd-opcoes { flex-wrap: wrap; justify-content: center; overflow: visible; max-width: calc(100% - 16px); row-gap: 6px; }
+  .qd-biblioteca { flex: 1 1 100%; flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+  .qd-opcoes { max-height: calc(100% - 20px); overflow-y: auto; }
+}
+.qd-pop-menu { min-width: 230px; padding: 8px; }
+.qd-menu-zoom { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; border-bottom: 1px solid var(--borda); margin-bottom: 6px; }
+.qd-menu-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--texto); font: 500 14px var(--fonte); cursor: pointer; text-align: left;
+}
+.qd-menu-item svg { width: 19px; height: 19px; color: var(--suave); flex-shrink: 0; }
+.qd-menu-item:hover, .qd-menu-item:active { background: var(--cartao-2); }
+/* Pouca altura (celular deitado): ferramentas em duas colunas. */
+@media (max-height: 620px) {
+  .qd-ferramentas { display: grid; grid-template-columns: repeat(2, 42px); gap: 2px; }
+  .qd-ferr-sep { display: none; }
+  .qd-ferr-pdf { height: 42px; }
+}

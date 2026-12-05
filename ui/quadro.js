@@ -37,6 +37,7 @@ const Quadros = (() => {
     lixo: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
     preencher: '<path d="m5 13 7-7 6 6-7 7z"/><path d="M5 13h13"/><path d="M20 15s1.5 1.8 1.5 3a1.5 1.5 0 0 1-3 0c0-1.2 1.5-3 1.5-3z"/>',
     mais: '<path d="M12 5v14M5 12h14"/>',
+    menu: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
     menos: '<path d="M5 12h14"/>',
     lapis: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
     pagMais: '<path d="M6 3h9l4 4v14H6z"/><path d="M12.5 10.5v6M9.5 13.5h6"/>',
@@ -2653,6 +2654,42 @@ const Quadros = (() => {
     });
   }
 
+  /** Telas estreitas (celular): o que não cabe na barra de cima fica neste menu. */
+  function popoverMenu(botao) {
+    const item = (acao, icone, nome) => `<button class="qd-menu-item" data-item="${acao}">${svg(icone)}<span>${nome}</span></button>`;
+    popover(botao, `
+      <div class="qd-menu-zoom">
+        <button class="qd-icone" data-item="menos" title="Diminuir zoom">${svg("menos")}</button>
+        <button class="qd-zoom" data-item="enquadrar">${Math.round(ed.cam.z * 100)}%</button>
+        <button class="qd-icone" data-item="mais" title="Aumentar zoom">${svg("mais")}</button>
+      </div>
+      ${item("enquadrar", "fundo", "Ver tudo")}
+      ${item("inserir", "inserir", "Inserir PDF ou imagem")}
+      ${item("fundo", "fundo", "Fundo e tema")}
+      ${item("cenas", "cenas", "Cenas (vistas salvas)")}
+      ${item("exportar", "exportar", "Exportar como imagem")}
+      ${ANDROID ? "" : item("ajuda", "ajuda", "Atalhos")}`, (pop) => {
+      pop.classList.add("qd-pop-menu");
+      // Os popovers de fundo e cenas abrem ancorados no botão "⋯".
+      const ancora = (acao) => ({ dataset: { acao }, getBoundingClientRect: () => botao.getBoundingClientRect() });
+      pop.querySelectorAll("[data-item]").forEach((b) => (b.onclick = () => {
+        const a = b.dataset.item;
+        if (a === "menos" || a === "mais") {
+          zoomEm(a === "mais" ? 1.25 : 0.8);
+          pop.querySelector(".qd-zoom").textContent = `${Math.round(ed.cam.z * 100)}%`;
+          return;
+        }
+        fecharPopovers();
+        if (a === "enquadrar") enquadrar(caixaDe(ed.doc.els));
+        else if (a === "inserir") inserirArquivos();
+        else if (a === "fundo") popoverFundo(ancora("fundo"));
+        else if (a === "cenas") popoverCenas(ancora("cenas"));
+        else if (a === "exportar") exportar();
+        else if (a === "ajuda") ajuda();
+      }));
+    });
+  }
+
   function popoverFundo(botao) {
     const desenhar = () => {
       const f = ed.doc.fundo;
@@ -2751,24 +2788,25 @@ const Quadros = (() => {
         ${ANDROID ? `<button class="qd-icone" data-acao="barras" title="Ocultar/mostrar as barras de ferramentas">${svg("barras")}</button>
         <button class="qd-icone" data-acao="pagMais" title="Adicionar uma página depois desta">${svg("pagMais")}</button>
         <button class="qd-icone" data-acao="pagMenos" title="Apagar esta página">${svg("pagMenos")}</button>` : ""}
+        <button class="qd-icone qd-so-estreito" data-acao="menu" title="Mais opções">${svg("menu")}</button>
         <span class="qd-salvo" data-salvo>Salvo</span>
         <span class="qd-espaco"></span>
         <button class="qd-icone" data-acao="desfazer" title="Desfazer (Ctrl+Z)" disabled>${svg("desfazer")}</button>
         <button class="qd-icone" data-acao="refazer" title="Refazer (Ctrl+Y)" disabled>${svg("refazer")}</button>
-        <span class="qd-sep"></span>
-        <button class="qd-icone" data-acao="menos" title="Diminuir zoom (−)">${svg("menos")}</button>
-        <button class="qd-zoom" data-acao="enquadrar" data-zoom title="Ver tudo (Shift+1)">100%</button>
-        <button class="qd-icone" data-acao="mais" title="Aumentar zoom (+)">${svg("mais")}</button>
+        <span class="qd-sep qd-so-largo"></span>
+        <button class="qd-icone qd-so-largo" data-acao="menos" title="Diminuir zoom (−)">${svg("menos")}</button>
+        <button class="qd-zoom qd-so-largo" data-acao="enquadrar" data-zoom title="Ver tudo (Shift+1)">100%</button>
+        <button class="qd-icone qd-so-largo" data-acao="mais" title="Aumentar zoom (+)">${svg("mais")}</button>
         <span class="qd-sep"></span>
         ${ANDROID ? "" : `<button class="qd-icone" data-acao="pagMais" title="Adicionar uma página depois desta">${svg("pagMais")}</button>
         <button class="qd-icone" data-acao="pagMenos" title="Apagar esta página (Ctrl+Z desfaz)">${svg("pagMenos")}</button>
         <span class="qd-sep"></span>`}
-        <button class="qd-icone" data-acao="cenas" title="Cenas">${svg("cenas")}</button>
-        <button class="qd-icone" data-acao="fundo" title="Fundo do quadro">${svg("fundo")}</button>
-        <button class="qd-icone" data-acao="inserir" title="Inserir PDF ou imagem (${teclaDe("inserir")})">${svg("inserir")}</button>
-        <button class="qd-icone" data-acao="exportar" title="Exportar como PNG (Ctrl+E)">${svg("exportar")}</button>
+        <button class="qd-icone qd-so-largo" data-acao="cenas" title="Cenas">${svg("cenas")}</button>
+        <button class="qd-icone qd-so-largo" data-acao="fundo" title="Fundo do quadro">${svg("fundo")}</button>
+        <button class="qd-icone qd-so-largo" data-acao="inserir" title="Inserir PDF ou imagem (${teclaDe("inserir")})">${svg("inserir")}</button>
+        <button class="qd-icone qd-so-largo" data-acao="exportar" title="Exportar como PNG (Ctrl+E)">${svg("exportar")}</button>
         ${ANDROID ? "" : `<button class="qd-icone" data-acao="barras" title="Ocultar/mostrar as barras de ferramentas (Tab)">${svg("barras")}</button>`}
-        <button class="qd-icone" data-acao="ajuda" title="Atalhos (?)">${svg("ajuda")}</button>
+        <button class="qd-icone qd-so-largo" data-acao="ajuda" title="Atalhos (?)">${svg("ajuda")}</button>
       </div>
       <div class="qd-area">
         <canvas class="qd-base"></canvas>
@@ -2898,6 +2936,7 @@ const Quadros = (() => {
       exportar,
       ajuda,
       barras: () => alternarBarras(),
+      menu: (b) => popoverMenu(b),
       pagMais: () => adicionarPagina(),
       pagMenos: () => apagarPagina(),
     };
