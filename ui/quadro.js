@@ -146,13 +146,13 @@ const Quadros = (() => {
       formas: { item: "retangulo", larg: 3, cor: "auto", estilo: "continuo" },
       reconhecer: "segurar", // segurar | soltar | nao
       // Tamanhos prontos da barra (cada um pode ser ajustado clicando de novo nele).
-      tamanhos: { caneta: [1.5, 3, 5, 9], marca: [12, 20, 32], formas: [1.5, 3, 5, 9] },
+      tamanhos: { caneta: [1.5, 3, 5, 9], marca: [12, 20, 32], formas: [1.5, 3, 5, 9], borracha: [10, 22, 44] },
     },
     (() => {
       try { return JSON.parse(localStorage.getItem("quadro.pref") || "{}"); } catch { return {}; }
     })()
   );
-  pref.tamanhos = { caneta: [1.5, 3, 5, 9], marca: [12, 20, 32], formas: [1.5, 3, 5, 9], ...(pref.tamanhos || {}) };
+  pref.tamanhos = { caneta: [1.5, 3, 5, 9], marca: [12, 20, 32], formas: [1.5, 3, 5, 9], borracha: [10, 22, 44], ...(pref.tamanhos || {}) };
   const gravarPref = () => localStorage.setItem("quadro.pref", JSON.stringify(pref));
 
   // ------------------------------------------------------------ utilitários
@@ -968,6 +968,11 @@ const Quadros = (() => {
         ctx.stroke();
       }
     }
+    if (ed.grupoPassando && !g && ferramentaAtiva() === "selecionar") {
+      naTelaCtx();
+      for (const o of ed.grupoPassando.slice(1)) contornoTela(ctx, caixa(o), "rgba(59,130,246,.45)", true);
+      contornoTela(ctx, caixaDe(ed.grupoPassando), "rgba(59,130,246,.8)", true);
+    }
     if (g && g.tipo === "laco") {
       const a = naTela(g.x0, g.y0), b = naTela(g.x1, g.y1);
       ctx.fillStyle = "rgba(59,130,246,.08)";
@@ -1079,6 +1084,23 @@ const Quadros = (() => {
     for (let i = 0; i < el.g.pts.length / 2; i++) {
       const a = naTela(el.g.pts[i * 2], el.g.pts[i * 2 + 1]);
       out.push({ id: "v" + i, vertice: i, x: a.x, y: a.y, cursor: "move" });
+    }
+    return out;
+  }
+
+  /** O que está desenhado dentro de uma forma fechada (por cima dela): vai junto ao selecionar. */
+  function conteudoDaForma(el) {
+    if (!el || el.t !== "forma" || el.trav) return [];
+    const area = partesDe(el).find((p) => p.fechado);
+    if (!area) return [];
+    const b = caixa(el), folga = 4 / ed.cam.z;
+    const els = ed.doc.els, out = [];
+    for (let i = els.indexOf(el) + 1; i < els.length; i++) {
+      const o = els[i];
+      if (o.trav || o.t === "conector" || o.t === "imagem") continue;
+      const c = caixa(o);
+      if (c.x < b.x - folga || c.y < b.y - folga || c.x + c.w > b.x + b.w + folga || c.y + c.h > b.y + b.h + folga) continue;
+      if (F.dentroPoligono(area.pts, c.x + c.w / 2, c.y + c.h / 2)) out.push(o);
     }
     return out;
   }
@@ -1385,12 +1407,12 @@ const Quadros = (() => {
     const lista = pref.tamanhos[chave];
     // Como a ponta de um grafite: de 0,1 a 20 (marca-texto mais largo). O controle é mais fino nas
     // pontas finas: a posição sobe ao quadrado.
-    const marca = chave === "marca";
-    const min = marca ? 2 : 0.1, max = marca ? 60 : 20;
+    const marca = chave === "marca", borracha = chave === "borracha";
+    const min = borracha ? 2 : marca ? 2 : 0.1, max = borracha ? 100 : marca ? 60 : 20;
     const deFaixa = (t) => min + (max - min) * (t / 1000) ** 2;
     const paraFaixa = (v) => Math.round(1000 * Math.sqrt(Math.max(0, (v - min) / (max - min))));
-    const passo = (v) => (v < 2 ? 0.1 : v < 8 ? 0.5 : 1);
-    const tinta = marca ? alvo.cor : cor(alvo.cor);
+    const passo = (v) => (v < 2 ? 0.1 : v < 8 ? 0.5 : v < 30 ? 1 : 2);
+    const tinta = borracha ? "#94a3b8" : marca ? alvo.cor : cor(alvo.cor);
     const pop = document.createElement("div");
     pop.className = "qd-pop qd-pop-larg";
     pop.dataset.de = "larg";
@@ -1453,7 +1475,7 @@ const Quadros = (() => {
     } else if (f === "borracha") {
       html = `<button class="qd-chip ${pref.borracha.modo === "parcial" ? "ativo" : ""}" data-modo="parcial">Parte do traço</button>
         <button class="qd-chip ${pref.borracha.modo === "objeto" ? "ativo" : ""}" data-modo="objeto">Traço inteiro</button>` + sep +
-        botoesLarguras(LARGURAS.borracha, pref.borracha.larg, "data-larg", false);
+        botoesLarguras(pref.tamanhos.borracha, pref.borracha.larg, "data-larg", false, "borracha");
     } else if (f === "laser") {
       html = '<span class="qd-dica">Aponte e desenhe: os traços somem 3 s depois que você levanta a caneta e não ficam salvos.</span>';
     } else if (f === "formas") {
@@ -1897,7 +1919,8 @@ const Quadros = (() => {
           if (e.shiftKey) {
             ed.sel.has(el.id) ? ed.sel.delete(el.id) : ed.sel.add(el.id);
           } else if (!ed.sel.has(el.id)) {
-            ed.sel = new Set([el.id]);
+            // Forma com desenho dentro: seleciona tudo junto, para arrastar de uma vez.
+            ed.sel = new Set([el.id, ...conteudoDaForma(el).map((o) => o.id)]);
           }
           const moveis = selecionados().filter((x) => !x.trav);
           if (moveis.length && ed.sel.has(el.id)) {
@@ -1954,7 +1977,18 @@ const Quadros = (() => {
     const g = ed.g;
     if (!g) {
       const f = ferramentaAtiva();
-      if (f === "selecionar") atualizarCursor(alcaEm(s.x, s.y));
+      if (f === "selecionar") {
+        atualizarCursor(alcaEm(s.x, s.y));
+        // Passando em cima de uma forma com desenho dentro: mostra o que vai junto.
+        const p = mundo(s.x, s.y), el = elementoEm(p.x, p.y);
+        const grupo = el && !ed.sel.has(el.id) ? conteudoDaForma(el) : [];
+        const chave = grupo.length ? el.id + ":" + grupo.length : "";
+        if (chave !== (ed.grupoChave || "")) {
+          ed.grupoChave = chave;
+          ed.grupoPassando = grupo.length ? [el, ...grupo] : null;
+          pedirSobre();
+        }
+      }
       if (f === "conector") {
         const p = mundo(s.x, s.y);
         const el = elementoEm(p.x, p.y, { sem: (x) => x.t === "conector" });
@@ -2248,10 +2282,49 @@ const Quadros = (() => {
     return papel.escuro ? TINTA_CLARA : TINTA_ESCURA;
   }
 
+  /** Reta ou arco aberto: as pontas que caem perto da ponta/quina de outra forma grudam nela
+   *  (ex.: o arco da meia-lua fecha certinho na reta da base). O arco é girado/esticado junto. */
+  function grudarPontas(forma) {
+    const aberta = forma.k === "linha" || (forma.k === "poli" && !forma.f);
+    if (!aberta || !forma.pts || forma.pts.length < 4) return forma;
+    const p = forma.pts, n = p.length;
+    const A = { x: p[0], y: p[1] }, B = { x: p[n - 2], y: p[n - 1] };
+    const tol = 28 / ed.cam.z;
+    const alvos = [];
+    for (const o of ed.doc.els) {
+      if (o.t !== "forma" || o.trav || !o.g || !o.g.pts || (o.g.k !== "linha" && o.g.k !== "poli")) continue;
+      const q = o.g.pts, m = q.length / 2;
+      if (o.g.k === "poli" && m > 12) alvos.push({ x: q[0], y: q[1] }, { x: q[q.length - 2], y: q[q.length - 1] });
+      else for (let i = 0; i < q.length; i += 2) alvos.push({ x: q[i], y: q[i + 1] });
+    }
+    const perto = (P) => {
+      let melhor = null, d0 = tol;
+      for (const a of alvos) {
+        const d = Math.hypot(a.x - P.x, a.y - P.y);
+        if (d < d0) { d0 = d; melhor = a; }
+      }
+      return melhor;
+    };
+    const A2 = perto(A) || A, B2 = perto(B) || B;
+    if ((A2 === A && B2 === B) || Math.hypot(A2.x - B2.x, A2.y - B2.y) < tol) return forma;
+    // Semelhança (gira + escala + move) que leva A→A2 e B→B2.
+    const dx = B.x - A.x, dy = B.y - A.y, d2 = dx * dx + dy * dy;
+    if (d2 < 1e-6) return forma;
+    const ex = B2.x - A2.x, ey = B2.y - A2.y;
+    const re = (ex * dx + ey * dy) / d2, im = (ey * dx - ex * dy) / d2;
+    const pts = [];
+    for (let i = 0; i < n; i += 2) {
+      const x = p[i] - A.x, y = p[i + 1] - A.y;
+      pts.push(A2.x + x * re - y * im, A2.y + x * im + y * re);
+    }
+    return { ...forma, pts };
+  }
+
   function concluirTraco(g) {
     let el;
     let forma = g.forma;
     if (!forma && !g.marca && pref.reconhecer === "soltar") forma = F.reconhecer(xyDe(g.pts), 14 / ed.cam.z);
+    if (forma) forma = grudarPontas(forma);
     if (forma) {
       el = comEstilo({ id: novoId(), t: "forma", g: forma, cor: corFixa(g.cor, g.pts[0], g.pts[1]), larg: g.larg, preench: 0 }, g.estilo);
     } else {

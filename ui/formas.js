@@ -716,6 +716,9 @@
         const retaHaste = comprimento(P.slice(0, idx[1] + 1)) / haste < 1.08;
         if (haste > L * 0.45 && perto && volta && retaHaste && compResto > haste * 0.12) return linhaReta(A, T, 1);
       }
+      // Arco aberto (ex.: a curva da meia-lua, feita depois da reta da base).
+      const arco = arcoAberto(P, caixa.diag);
+      if (arco) return arco;
       // Linha quebrada com poucos segmentos retos.
       const V = rdp(P, caixa.diag * 0.04).map((i) => P[i]);
       if (V.length >= 3 && V.length <= 5) {
@@ -740,7 +743,21 @@
     const usarPoligono = V.length >= 3 && V.length <= 10 && ePoli < 0.075 && ePoli < el.erro * vantagem;
     // Um lado reto e o resto curvo (ex.: semicírculo): ganha se encaixar melhor que o polígono e a elipse.
     const ac = arcoComCorda(Q, raio, caixa.diag);
-    if (ac && ac.erro < 0.06 && ac.erro < ePoli * 0.9 && ac.erro < el.erro * 0.9) return ac.forma;
+    // Polígono de 5+ lados imita bem uma curva: para ganhar do arco, ele precisa encaixar bem melhor.
+    const exigencia = V.length >= 5 ? 0.7 : 0.9;
+    if (ac && ac.erro < 0.07 && !(ePoli < ac.erro * exigencia) && ac.erro < el.erro * 0.9) return ac.forma;
+    // Mão tremida: o polígono acompanha cada tremida e encaixa "melhor". Mas se, tirando as duas
+    // quinas da reta, todos os cantos viram pouco (curva suave, sem quina), é um arco.
+    if (ac && ac.erro < 0.1 && V.length >= 5 && ac.erro < el.erro) {
+      const giros = V.map((p, i) => {
+        const a = V[(i - 1 + V.length) % V.length], c = V[(i + 1) % V.length];
+        let d = Math.atan2(c.y - p.y, c.x - p.x) - Math.atan2(p.y - a.y, p.x - a.x);
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        return Math.abs(d);
+      }).sort((x, y) => y - x);
+      const resto = giros.slice(2);
+      if (resto.every((g) => g < 62 * GRAU) && resto.filter((g) => g > 12 * GRAU).length >= 3) return ac.forma;
+    }
     if (!usarPoligono && el.erro < 0.11 && el.rx > 0 && el.ry > 0) {
       let { cx, cy, rx, ry, a } = el;
       if (Math.min(rx, ry) / Math.max(rx, ry) > 0.86) {
@@ -764,7 +781,7 @@
   function arcoComCorda(Q, raio, diag) {
     const n = Q.length;
     if (n < 24) return null;
-    const tol = diag * 0.035;
+    const tol = diag * 0.045;
     // Maior trecho reto, dando a volta (o traço é fechado).
     let melhor = null;
     for (let i = 0; i < n; i++) {
@@ -827,10 +844,125 @@
       const ang = a0 + (varre * s) / passos;
       pts.push(cx + r * Math.cos(ang), cy + r * Math.sin(ang));
     }
-    let erro = 0;
-    for (const q of Q) erro += Math.min(distPolilinha(pts, false, q.x, q.y), distSeg(q.x, q.y, A.x, A.y, B.x, B.y));
-    erro = erro / n / (raio || 1);
-    return { forma: { k: "poli", pts, f: true }, erro };
+    const erroDe = (ps) => {
+      let e = 0;
+      for (const q of Q) e += Math.min(distPolilinha(ps, false, q.x, q.y), distSeg(q.x, q.y, A.x, A.y, B.x, B.y));
+      return e / n / (raio || 1);
+    };
+    let erro = erroDe(pts);
+    let forma = { k: "poli", pts, f: true };
+    // Meia-elipse com a reta como eixo: acompanha melhor a "meia-lua" mais achatada ou mais alta.
+    // Só quando a curva é alta o bastante (senão o arco de círculo raso fica melhor).
+    if (h > c * 0.25) {
+      const hElipse = Math.abs(h - c / 2) < c * 0.12 ? c / 2 : h;
+      const pe = [];
+      for (let s = 0; s <= 48; s++) {
+        const t = (Math.PI * s) / 48;
+        pe.push(mx - ux * (c / 2) * Math.cos(t) + nx * hElipse * Math.sin(t), my - uy * (c / 2) * Math.cos(t) + ny * hElipse * Math.sin(t));
+      }
+      const erroE = erroDe(pe);
+      if (erroE < erro) { erro = erroE; forma = { k: "poli", pts: pe, f: true }; }
+    }
+    return { forma, erro };
+  }
+
+  /** Traço aberto que é um arco liso de uma ponta à outra: devolve o arco de círculo
+   *  (ou meia-elipse) pelas duas pontas, ou null se tiver quina / não encaixar. */
+  function arcoAberto(P, diag) {
+    const A = P[0], B = P[P.length - 1];
+    const c = dist(A.x, A.y, B.x, B.y);
+    if (c < diag * 0.5) return null;
+    const Q = reamostrar(P, 64);
+    const ux = (B.x - A.x) / c, uy = (B.y - A.y) / c;
+    let nx = -uy, ny = ux, soma = 0;
+    for (const q of Q) soma += (q.x - A.x) * nx + (q.y - A.y) * ny;
+    if (soma < 0) { nx = -nx; ny = -ny; }
+    let h = 0, voltou = 0;
+    for (const q of Q) {
+      const s = (q.x - A.x) * nx + (q.y - A.y) * ny;
+      h = Math.max(h, s);
+      if (s < -c * 0.04) voltou++;
+    }
+    if (voltou > 2 || h < c * 0.12 || h > c * 1.2) return null;
+    // Sem quina: a direção do traço vira sempre para o mesmo lado e aos poucos.
+    const passo = 4, dirs = [];
+    for (let i = 0; i + passo < Q.length; i += passo) dirs.push(Math.atan2(Q[i + passo].y - Q[i].y, Q[i + passo].x - Q[i].x));
+    const giros = [];
+    for (let i = 1; i < dirs.length; i++) {
+      let d = dirs[i] - dirs[i - 1];
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      giros.push(d);
+    }
+    const sinal = Math.sign(giros.reduce((a, d) => a + d, 0)) || 1;
+    let contra = 0, maior = 0;
+    for (const d of giros) {
+      if (d * sinal < -12 * GRAU) contra++;
+      maior = Math.max(maior, Math.abs(d));
+    }
+    if (contra > 1 || maior > 55 * GRAU) return null;
+    const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+    const erroDe = (ps) => {
+      let e = 0;
+      for (const q of Q) e += distPolilinha(ps, false, q.x, q.y);
+      return e / Q.length / Math.max(c, h);
+    };
+    const candidatos = [];
+    // Arco de círculo pelas pontas com essa flecha.
+    const hc = Math.abs(h - c / 2) < c * 0.1 ? c / 2 : h;
+    {
+      const r = (c * c / 4 + hc * hc) / (2 * hc);
+      const cx = mx + nx * (hc - r), cy = my + ny * (hc - r);
+      const a0 = Math.atan2(A.y - cy, A.x - cx), a1 = Math.atan2(B.y - cy, B.x - cx);
+      const topo = Math.atan2(my + ny * hc - cy, mx + nx * hc - cx);
+      const norm = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      const varre = norm(topo - a0) <= norm(a1 - a0) ? norm(a1 - a0) : norm(a1 - a0) - 2 * Math.PI;
+      const passos = Math.max(16, Math.round(Math.abs(varre) / (Math.PI / 36)));
+      const pts = [];
+      for (let s = 0; s <= passos; s++) {
+        const ang = a0 + (varre * s) / passos;
+        pts.push(cx + r * Math.cos(ang), cy + r * Math.sin(ang));
+      }
+      candidatos.push(pts);
+    }
+    // Meia-elipse com a corda como eixo.
+    if (h > c * 0.2) {
+      const pe = [];
+      for (let s = 0; s <= 48; s++) {
+        const t = (Math.PI * s) / 48;
+        pe.push(mx - ux * (c / 2) * Math.cos(t) + nx * hc * Math.sin(t), my - uy * (c / 2) * Math.cos(t) + ny * hc * Math.sin(t));
+      }
+      candidatos.push(pe);
+    }
+    // Arco torto (topo fora do meio): círculo pelas duas pontas e pelo ponto do meio do traço.
+    {
+      const M = Q[Math.floor(Q.length / 2)];
+      const ax = A.x, ay = A.y, bx = M.x, by = M.y, qx = B.x, qy = B.y;
+      const dd = 2 * (ax * (by - qy) + bx * (qy - ay) + qx * (ay - by));
+      if (Math.abs(dd) > 1e-6) {
+        const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, q2 = qx * qx + qy * qy;
+        const cx = (a2 * (by - qy) + b2 * (qy - ay) + q2 * (ay - by)) / dd;
+        const cy = (a2 * (qx - bx) + b2 * (ax - qx) + q2 * (bx - ax)) / dd;
+        const r = dist(cx, cy, ax, ay);
+        const a0 = Math.atan2(ay - cy, ax - cx), am = Math.atan2(by - cy, bx - cx), a1 = Math.atan2(qy - cy, qx - cx);
+        const norm = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        const varre = norm(am - a0) <= norm(a1 - a0) ? norm(a1 - a0) : norm(a1 - a0) - 2 * Math.PI;
+        const passos = Math.max(16, Math.round(Math.abs(varre) / (Math.PI / 36)));
+        const pts = [];
+        for (let s = 0; s <= passos; s++) {
+          const ang = a0 + (varre * s) / passos;
+          pts.push(cx + r * Math.cos(ang), cy + r * Math.sin(ang));
+        }
+        candidatos.push(pts);
+      }
+    }
+    let melhor = null, erro = Infinity;
+    for (const ps of candidatos) {
+      const e = erroDe(ps);
+      if (e < erro) { erro = e; melhor = ps; }
+    }
+    if (globalThis.DEPURAR) console.log("arcoAberto", { c, h, contra, maior: maior / GRAU, erro });
+    return erro < 0.03 ? { k: "poli", pts: melhor, f: false } : null;
   }
 
   /** Para o marca-texto: segurar no fim deixa o traço reto. */

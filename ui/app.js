@@ -5,7 +5,7 @@
 // ======================================================================
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 const ANDROID_APP = /Android/i.test(navigator.userAgent);
-const VERSAO = "1.0.2";
+const VERSAO = "1.0.3";
 
 /** quadro.js consulta a "aba" atual; aqui só existe a dos quadros. */
 const ui = { aba: "quadros" };
