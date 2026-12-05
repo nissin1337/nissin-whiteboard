@@ -738,6 +738,9 @@
     // Quanto mais lados, mais o polígono parece um círculo: exige vantagem maior.
     const vantagem = V.length <= 5 ? 0.85 : V.length <= 6 ? 0.7 : 0.55;
     const usarPoligono = V.length >= 3 && V.length <= 10 && ePoli < 0.075 && ePoli < el.erro * vantagem;
+    // Um lado reto e o resto curvo (ex.: semicírculo): ganha se encaixar melhor que o polígono e a elipse.
+    const ac = arcoComCorda(Q, raio, caixa.diag);
+    if (ac && ac.erro < 0.06 && ac.erro < ePoli * 0.9 && ac.erro < el.erro * 0.9) return ac.forma;
     if (!usarPoligono && el.erro < 0.11 && el.rx > 0 && el.ry > 0) {
       let { cx, cy, rx, ry, a } = el;
       if (Math.min(rx, ry) / Math.max(rx, ry) > 0.86) {
@@ -754,6 +757,82 @@
     return null;
   }
 
+  /**
+   * Forma fechada com um lado reto e o resto em curva (semicírculo, arco de círculo apoiado
+   * numa reta). Devolve { forma, erro } ou null. `erro` na mesma escala de erroPoligono.
+   */
+  function arcoComCorda(Q, raio, diag) {
+    const n = Q.length;
+    if (n < 24) return null;
+    const tol = diag * 0.035;
+    // Maior trecho reto, dando a volta (o traço é fechado).
+    let melhor = null;
+    for (let i = 0; i < n; i++) {
+      const A = Q[i];
+      for (let k = Math.floor(n * 0.25); k <= Math.floor(n * 0.55); k++) {
+        const B = Q[(i + k) % n];
+        let ok = true;
+        for (let t = 1; t < k && ok; t++) {
+          const q = Q[(i + t) % n];
+          if (distSeg(q.x, q.y, A.x, A.y, B.x, B.y) > tol) ok = false;
+        }
+        if (!ok) break;
+        if (!melhor || k > melhor.k) melhor = { i, k };
+      }
+    }
+    if (!melhor) return null;
+    // Reta ajustada (mínimos quadrados) aos pontos do trecho reto; as pontas são projetadas nela.
+    const run = [];
+    for (let t = 0; t <= melhor.k; t++) run.push(Q[(melhor.i + t) % n]);
+    const gx = run.reduce((s, q) => s + q.x, 0) / run.length, gy = run.reduce((s, q) => s + q.y, 0) / run.length;
+    let sxx = 0, sxy = 0, syy = 0;
+    for (const q of run) { sxx += (q.x - gx) ** 2; sxy += (q.x - gx) * (q.y - gy); syy += (q.y - gy) ** 2; }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    const proj = (q) => { const t = (q.x - gx) * dx + (q.y - gy) * dy; return { x: gx + t * dx, y: gy + t * dy }; };
+    const A = proj(run[0]), B = proj(run[run.length - 1]);
+    const c = dist(A.x, A.y, B.x, B.y);
+    if (c < diag * 0.4) return null;
+    // Lado do arco e a altura dele (flecha) em relação à reta.
+    const ux = (B.x - A.x) / c, uy = (B.y - A.y) / c;
+    let nx = -uy, ny = ux;
+    const arco = [];
+    for (let t = melhor.k + 1; t < n; t++) arco.push(Q[(melhor.i + t) % n]);
+    if (arco.length < 6) return null;
+    let soma = 0;
+    for (const q of arco) soma += (q.x - A.x) * nx + (q.y - A.y) * ny;
+    if (soma < 0) { nx = -nx; ny = -ny; }
+    let h = 0, voltou = 0;
+    for (const q of arco) {
+      const s = (q.x - A.x) * nx + (q.y - A.y) * ny;
+      h = Math.max(h, s);
+      if (s < -tol) voltou++;
+    }
+    if (voltou > arco.length * 0.1 || h < c * 0.15) return null;
+    if (Math.abs(h - c / 2) < c * 0.12) h = c / 2; // quase meia-volta: semicírculo perfeito
+    // Círculo que passa por A e B com essa flecha.
+    const r = (c * c / 4 + h * h) / (2 * h);
+    const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+    const cx = mx + nx * (h - r), cy = my + ny * (h - r);
+    const a0 = Math.atan2(A.y - cy, A.x - cx), a1 = Math.atan2(B.y - cy, B.x - cx);
+    const topo = Math.atan2(my + ny * h - cy, mx + nx * h - cx);
+    // Vai de A até B passando pelo topo do arco.
+
+    const norm = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const passaTopo = norm(topo - a0) <= norm(a1 - a0);
+    let varre = passaTopo ? norm(a1 - a0) : norm(a1 - a0) - 2 * Math.PI;
+    const passos = Math.max(16, Math.round(Math.abs(varre) / (Math.PI / 36)));
+    const pts = [];
+    for (let s = 0; s <= passos; s++) {
+      const ang = a0 + (varre * s) / passos;
+      pts.push(cx + r * Math.cos(ang), cy + r * Math.sin(ang));
+    }
+    let erro = 0;
+    for (const q of Q) erro += Math.min(distPolilinha(pts, false, q.x, q.y), distSeg(q.x, q.y, A.x, A.y, B.x, B.y));
+    erro = erro / n / (raio || 1);
+    return { forma: { k: "poli", pts, f: true }, erro };
+  }
+
   /** Para o marca-texto: segurar no fim deixa o traço reto. */
   function retificar(pts) {
     const n = pts.length;
@@ -764,7 +843,7 @@
 
   const api = {
     partes, transformar, caixaPartes, distPolilinha, distSeg, dentroPoligono,
-    reconhecer, retificar, BIBLIOTECA, svgForma, elipsePts,
+    reconhecer, retificar, linhaReta, BIBLIOTECA, svgForma, elipsePts,
   };
   global.Formas = api;
   if (typeof module !== "undefined") module.exports = api;

@@ -127,7 +127,7 @@ const Quadros = (() => {
   const ESPERA_FORMA = 550; // ms parado no fim do traço para virar forma
   // Laser: os traços ficam inteiros enquanto você desenha e somem juntos
   // LASER_ESPERA ms depois de levantar a caneta (esmaecendo em LASER_SUMIR ms).
-  const LASER_ESPERA = 3000, LASER_SUMIR = 700;
+  const LASER_ESPERA = 1200, LASER_SUMIR = 400;
 
   // ---------------------------------------------------------------- estado
   const lista = { itens: null, busca: "" };
@@ -145,11 +145,14 @@ const Quadros = (() => {
       conector: { cor: "auto", larg: 2.5 },
       formas: { item: "retangulo", larg: 3, cor: "auto", estilo: "continuo" },
       reconhecer: "segurar", // segurar | soltar | nao
+      // Tamanhos prontos da barra (cada um pode ser ajustado clicando de novo nele).
+      tamanhos: { caneta: [1.5, 3, 5, 9], marca: [12, 20, 32], formas: [1.5, 3, 5, 9] },
     },
     (() => {
       try { return JSON.parse(localStorage.getItem("quadro.pref") || "{}"); } catch { return {}; }
     })()
   );
+  pref.tamanhos = { caneta: [1.5, 3, 5, 9], marca: [12, 20, 32], formas: [1.5, 3, 5, 9], ...(pref.tamanhos || {}) };
   const gravarPref = () => localStorage.setItem("quadro.pref", JSON.stringify(pref));
 
   // ------------------------------------------------------------ utilitários
@@ -954,6 +957,16 @@ const Quadros = (() => {
         ctx.fill();
         ctx.stroke();
       }
+      // Vértices da forma: arrastar um muda só aquele canto.
+      if (!travado && !ed.editando) for (const v of verticesSel(sel)) {
+        ctx.fillStyle = "#3b82f6";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
     if (g && g.tipo === "laco") {
       const a = naTela(g.x0, g.y0), b = naTela(g.x1, g.y1);
@@ -1055,9 +1068,27 @@ const Quadros = (() => {
     ];
   }
 
+  /** Uma forma selecionada sozinha (polígono ou linha): os vértices dela, em coordenadas da tela. */
+  function verticesSel(sel) {
+    if (sel.length !== 1) return [];
+    const el = sel[0];
+    if (el.trav || el.t !== "forma" || !el.g) return [];
+    const k = el.g.k;
+    if (!(k === "linha" || (k === "poli" && el.g.pts.length / 2 <= 12))) return [];
+    const out = [];
+    for (let i = 0; i < el.g.pts.length / 2; i++) {
+      const a = naTela(el.g.pts[i * 2], el.g.pts[i * 2 + 1]);
+      out.push({ id: "v" + i, vertice: i, x: a.x, y: a.y, cursor: "move" });
+    }
+    return out;
+  }
+
   function alcaEm(sx, sy) {
     const sel = selecionados();
     if (!sel.length || sel.every((e) => e.trav) || ed.editando) return null;
+    const tolV = matchMedia("(pointer: coarse)").matches ? 14 : 9;
+    const v = verticesSel(sel).find((a) => Math.hypot(a.x - sx, a.y - sy) <= tolV);
+    if (v) return v;
     return alcas(caixaDe(sel), giravel(sel)).find((a) => Math.abs(a.x - sx) <= (a.id === "rot" ? 10 : 7) && Math.abs(a.y - sy) <= (a.id === "rot" ? 10 : 7)) || null;
   }
 
@@ -1073,7 +1104,7 @@ const Quadros = (() => {
       case "forma": {
         const ps = partesDe(el);
         if (ps.some((p) => F.distPolilinha(p.pts, p.fechado, x, y) <= el.larg / 2 + tol)) return true;
-        if (soContorno && !el.preench) return false;
+        if (soContorno === "linha" || (soContorno && !el.preench)) return false;
         const area = ps.find((p) => p.fechado && !p.cheio);
         return !!area && F.dentroPoligono(area.pts, x, y);
       }
@@ -1229,7 +1260,19 @@ const Quadros = (() => {
   function gerarMiniatura(e) {
     try {
       if (!e.doc.els.length) return "";
-      return renderizar(e, 480, 300, 18).toDataURL("image/jpeg", 0.78);
+      // Topo da primeira página, ocupando a largura do cartão (o quadro inteiro, com várias
+      // páginas, ficaria uma tira fina e ilegível).
+      const W = 480, H = 300, margem = 18, z = (W - 2 * margem) / PAG_W;
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      const cam = { z, x: PAG_W / 2 - W / 2 / z, y: -margem / z };
+      desenharFundo(ctx, W, H, cam, e.doc.fundo, numPaginas(e.doc.els, e.doc.paginas));
+      ctx.setTransform(z, 0, 0, z, -cam.x * z, -cam.y * z);
+      const v = { x: cam.x, y: cam.y, w: W / z, h: H / z };
+      for (const el of e.doc.els) if (cruzam(caixa(el), v)) desenharEl(ctx, el, z);
+      return canvas.toDataURL("image/jpeg", 0.78);
     } catch {
       return "";
     }
@@ -1268,6 +1311,12 @@ const Quadros = (() => {
   function escolherFerramenta(id) {
     if (!ed) return;
     terminarEdicao();
+    // Saiu do laser: o que foi apontado some na hora.
+    if (id !== "laser" && ed.laser.length) {
+      ed.laser = [];
+      ed.laserFim = null;
+      pedirSobre();
+    }
     if (id === "borracha" && ed.ferramenta === "borracha") {
       pref.borracha.modo = pref.borracha.modo === "parcial" ? "objeto" : "parcial";
       gravarPref();
@@ -1282,10 +1331,23 @@ const Quadros = (() => {
     pedirSobre();
   }
 
+  /** Cursor da caneta: um pontinho da cor da tinta, com contorno para aparecer em qualquer fundo. */
+  const cursoresPonto = new Map();
+  function cursorPonto(c, raio) {
+    const chave = `${c}|${raio}`;
+    if (!cursoresPonto.has(chave)) {
+      const t = Math.ceil(raio * 2 + 4), m = t / 2;
+      const svgTxt = `<svg xmlns="http://www.w3.org/2000/svg" width="${t}" height="${t}"><circle cx="${m}" cy="${m}" r="${raio + 0.75}" fill="rgba(128,128,128,.55)"/><circle cx="${m}" cy="${m}" r="${raio}" fill="${c}"/></svg>`;
+      cursoresPonto.set(chave, `url("data:image/svg+xml,${encodeURIComponent(svgTxt)}") ${m} ${m}, crosshair`);
+    }
+    return cursoresPonto.get(chave);
+  }
+
   function atualizarCursor(alca) {
     const f = ferramentaAtiva();
     const cursores = {
-      selecionar: "default", mao: ed.g && ed.g.tipo === "pan" ? "grabbing" : "grab", caneta: "crosshair", marca: "crosshair",
+      selecionar: "default", mao: ed.g && ed.g.tipo === "pan" ? "grabbing" : "grab",
+      caneta: cursorPonto(cor(pref.caneta.cor), 2.5), marca: cursorPonto(pref.marca.cor, 4),
       borracha: "none", laser: "none", formas: "crosshair", texto: "text", nota: "copy", conector: "crosshair",
     };
     ed.sobre.style.cursor = alca ? alca.cursor : cursores[f] || "default";
@@ -1303,13 +1365,73 @@ const Quadros = (() => {
       .join("");
   }
 
-  function botoesLarguras(lista, atual, attr, cheio = true) {
+  const tamPonto = (l, cheio) => Math.max(3, Math.min(18, cheio ? l * 1.1 : l / 2.2));
+  /** `chave`: tamanhos ajustáveis (pref.tamanhos[chave]); clicar de novo no escolhido abre o ajuste. */
+  function botoesLarguras(lista, atual, attr, cheio = true, chave = "") {
     return lista
-      .map((l) => {
-        const d = Math.max(3, Math.min(18, cheio ? l * 1.1 : l / 2.2));
-        return `<button class="qd-larg ${l === atual ? "ativo" : ""}" ${attr}="${l}" title="Espessura ${l}"><span style="width:${d}px;height:${d}px"></span></button>`;
+      .map((l, i) => {
+        const d = tamPonto(l, cheio);
+        const extra = chave ? ` data-chave="${chave}" data-i="${i}" data-cheio="${cheio ? 1 : 0}"` : "";
+        const dica = chave ? `Espessura ${l} (clique de novo para ajustar)` : `Espessura ${l}`;
+        return `<button class="qd-larg ${l === atual ? "ativo" : ""}" ${attr}="${l}"${extra} title="${dica}"><span style="width:${d}px;height:${d}px"></span></button>`;
       })
       .join("");
+  }
+
+  /** Ajuste fino da espessura: prévia do traço, controle deslizante e − / +. */
+  function ajustarLargura(botao, alvo) {
+    fecharPopovers();
+    const chave = botao.dataset.chave, i = Number(botao.dataset.i), cheio = botao.dataset.cheio === "1";
+    const lista = pref.tamanhos[chave];
+    // Como a ponta de um grafite: de 0,1 a 20 (marca-texto mais largo). O controle é mais fino nas
+    // pontas finas: a posição sobe ao quadrado.
+    const marca = chave === "marca";
+    const min = marca ? 2 : 0.1, max = marca ? 60 : 20;
+    const deFaixa = (t) => min + (max - min) * (t / 1000) ** 2;
+    const paraFaixa = (v) => Math.round(1000 * Math.sqrt(Math.max(0, (v - min) / (max - min))));
+    const passo = (v) => (v < 2 ? 0.1 : v < 8 ? 0.5 : 1);
+    const tinta = marca ? alvo.cor : cor(alvo.cor);
+    const pop = document.createElement("div");
+    pop.className = "qd-pop qd-pop-larg";
+    pop.dataset.de = "larg";
+    pop.innerHTML = `
+      <div class="qd-larg-prev"><svg viewBox="0 0 240 64"><path d="M14 44 C 60 6, 104 62, 146 28 S 206 18, 226 34" fill="none" stroke="${esc(tinta)}" stroke-linecap="round" stroke-linejoin="round" ${marca ? 'opacity=".45"' : ""}/></svg></div>
+      <div class="qd-larg-linha">
+        <button class="qd-icone" data-passo="-1" title="Mais fina">${svg("menos")}</button>
+        <input type="range" min="0" max="1000" step="1">
+        <button class="qd-icone" data-passo="1" title="Mais grossa">${svg("mais")}</button>
+        <span class="qd-larg-num"></span>
+      </div>`;
+    ed.raiz.appendChild(pop);
+    const caminho = pop.querySelector("path"), faixa = pop.querySelector("input"), num = pop.querySelector(".qd-larg-num");
+    const mostrar = (v) => {
+      // A prévia mostra a espessura como ela fica na tela, no zoom atual.
+      caminho.setAttribute("stroke-width", Math.min(48, Math.max(0.6, v * ed.cam.z)));
+      faixa.value = paraFaixa(v);
+      num.textContent = v.toFixed(1).replace(".", ",");
+      const ponto = botao.querySelector("span"), d = tamPonto(v, cheio);
+      if (ponto) { ponto.style.width = ponto.style.height = `${d}px`; }
+      botao.dataset.larg = v;
+      botao.title = `Espessura ${v} (clique de novo para ajustar)`;
+    };
+    const aplicar = (v) => {
+      v = limitar(Math.round(v * 10) / 10, min, max);
+      lista[i] = v;
+      alvo.larg = v;
+      gravarPref();
+      mostrar(v);
+      pedirSobre();
+    };
+    faixa.oninput = () => aplicar(deFaixa(Number(faixa.value)));
+    pop.querySelectorAll("[data-passo]").forEach((b) => (b.onclick = () => {
+      const v = alvo.larg, s = Number(b.dataset.passo);
+      aplicar(v + s * passo(s > 0 ? v : v - 0.001));
+    }));
+    mostrar(alvo.larg);
+    // Fica logo acima do botão (a barra de opções está embaixo).
+    const r = botao.getBoundingClientRect(), rr = ed.raiz.getBoundingClientRect();
+    pop.style.left = `${limitar(r.left - rr.left + r.width / 2 - pop.offsetWidth / 2, 8, rr.width - pop.offsetWidth - 8)}px`;
+    pop.style.top = `${Math.max(8, r.top - rr.top - pop.offsetHeight - 14)}px`;
   }
 
   function botoesEstilo(atual) {
@@ -1322,11 +1444,11 @@ const Quadros = (() => {
     let html = "";
     const sep = '<span class="qd-sep"></span>';
     if (f === "caneta") {
-      html = botoesCores(CORES, pref.caneta.cor, "data-cor") + sep + botoesLarguras(LARGURAS.caneta, pref.caneta.larg, "data-larg") + sep +
+      html = botoesCores(CORES, pref.caneta.cor, "data-cor") + sep + botoesLarguras(pref.tamanhos.caneta, pref.caneta.larg, "data-larg", true, "caneta") + sep +
         botoesEstilo(pref.caneta.estilo) + sep +
         `<button class="qd-chip" data-reconhecer title="Como as formas são reconhecidas">${{ segurar: "Formas: segure no fim", soltar: "Formas: sempre ao soltar", nao: "Formas: desligado" }[pref.reconhecer]}</button>`;
     } else if (f === "marca") {
-      html = botoesCores(CORES_MARCA, pref.marca.cor, "data-cor") + sep + botoesLarguras(LARGURAS.marca, pref.marca.larg, "data-larg", false) +
+      html = botoesCores(CORES_MARCA, pref.marca.cor, "data-cor") + sep + botoesLarguras(pref.tamanhos.marca, pref.marca.larg, "data-larg", false, "marca") +
         '<span class="qd-dica">Segure no fim para deixar reto</span>';
     } else if (f === "borracha") {
       html = `<button class="qd-chip ${pref.borracha.modo === "parcial" ? "ativo" : ""}" data-modo="parcial">Parte do traço</button>
@@ -1341,7 +1463,7 @@ const Quadros = (() => {
         .map(([g, itens]) => `<div class="qd-grupo"><small>${g}</small><div>${itens
           .map((i) => `<button class="qd-forma ${pref.formas.item === i.id ? "ativo" : ""}" data-forma="${i.id}" title="${esc(i.nome)}">${F.svgForma(i)}</button>`)
           .join("")}</div></div>`)
-        .join("")}</div>` + sep + `<div class="qd-col"><div class="qd-cores-grade">${botoesCores(CORES, pref.formas.cor, "data-cor")}</div><div>${botoesLarguras(LARGURAS.forma, pref.formas.larg, "data-larg")}</div><div>${botoesEstilo(pref.formas.estilo)}</div></div>`;
+        .join("")}</div>` + sep + `<div class="qd-col"><div class="qd-cores-grade">${botoesCores(CORES, pref.formas.cor, "data-cor")}</div><div>${botoesLarguras(pref.tamanhos.formas, pref.formas.larg, "data-larg", true, "formas")}</div><div>${botoesEstilo(pref.formas.estilo)}</div></div>`;
     } else if (f === "texto") {
       html = botoesCores(CORES, pref.texto.cor, "data-cor") + sep +
         `<button class="qd-chip" data-tam="-1">A−</button><span class="qd-dica">${pref.texto.tam}px</span><button class="qd-chip" data-tam="1">A+</button>`;
@@ -1353,8 +1475,11 @@ const Quadros = (() => {
     painel.innerHTML = html;
     painel.hidden = !html;
     const alvo = f === "formas" ? pref.formas : pref[f];
-    painel.querySelectorAll("[data-cor]").forEach((b) => (b.onclick = () => { alvo.cor = b.dataset.cor; gravarPref(); desenharOpcoes(); }));
-    painel.querySelectorAll("[data-larg]").forEach((b) => (b.onclick = () => { alvo.larg = Number(b.dataset.larg); gravarPref(); desenharOpcoes(); pedirSobre(); }));
+    painel.querySelectorAll("[data-cor]").forEach((b) => (b.onclick = () => { alvo.cor = b.dataset.cor; gravarPref(); desenharOpcoes(); if (ed) atualizarCursor(); }));
+    painel.querySelectorAll("[data-larg]").forEach((b) => (b.onclick = () => {
+      if (b.dataset.chave && b.classList.contains("ativo")) { ajustarLargura(b, alvo); return; }
+      alvo.larg = Number(b.dataset.larg); gravarPref(); desenharOpcoes(); pedirSobre();
+    }));
     painel.querySelectorAll("[data-estilo]").forEach((b) => (b.onclick = () => { alvo.estilo = b.dataset.estilo; gravarPref(); desenharOpcoes(); }));
     painel.querySelectorAll("[data-modo]").forEach((b) => (b.onclick = () => { pref.borracha.modo = b.dataset.modo; gravarPref(); desenharOpcoes(); }));
     painel.querySelectorAll("[data-forma]").forEach((b) => (b.onclick = () => { pref.formas.item = b.dataset.forma; gravarPref(); desenharOpcoes(); }));
@@ -1456,7 +1581,7 @@ const Quadros = (() => {
     x = limitar(x, Math.min(76, Math.max(8, ed.w - largura - 8)), ed.w - largura - 8);
     y = limitar(y, 8, ed.h - altura - 8);
     barra.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-    barra.classList.toggle("escondida", !!(ed.g && (ed.g.tipo === "mover" || ed.g.tipo === "redim" || ed.g.tipo === "girar")));
+    barra.classList.toggle("escondida", !!(ed.g && (ed.g.tipo === "mover" || ed.g.tipo === "redim" || ed.g.tipo === "girar" || ed.g.tipo === "vertice")));
   }
 
   // ======================================================================
@@ -1858,7 +1983,22 @@ const Quadros = (() => {
         break;
       }
       case "traco": {
-        if (g.travado) break;
+        // Já virou linha reta (segurando no fim): continuar mexendo sem levantar só move a
+        // ponta final; o começo fica parado e a linha continua reta.
+        if (g.travado) {
+          if (g.marca) {
+            const r = F.linhaReta({ x: g.pts[0], y: g.pts[1] }, mundo(s.x, s.y), 0);
+            g.pts[3] = r.pts[2];
+            g.pts[4] = r.pts[3];
+            pedirSobre();
+          }
+          break;
+        }
+        if (g.forma && g.forma.k === "linha") {
+          g.forma = F.linhaReta({ x: g.forma.pts[0], y: g.forma.pts[1] }, mundo(s.x, s.y), g.forma.s || 0);
+          pedirSobre();
+          break;
+        }
         for (const ev of lista) {
           const q = posEvento(ev);
           const p = mundo(q.x, q.y);
@@ -1924,6 +2064,19 @@ const Quadros = (() => {
       case "redim":
         redimensionar(mundo(s.x, s.y), e.shiftKey !== g.proporcional);
         break;
+      case "vertice": {
+        const p = mundo(s.x, s.y), o = g.orig;
+        const pts = o.g.pts.slice();
+        pts[g.i * 2] = p.x;
+        pts[g.i * 2 + 1] = p.y;
+        const novo = { ...o, g: { ...o.g, pts } };
+        ed.doc.els = g.antes.map((el) => (el.id === g.id ? novo : el));
+        g.mudou = true;
+        pedirBase();
+        pedirSobre();
+        posicionarContexto();
+        break;
+      }
       case "girar":
         girar(mundo(s.x, s.y), e.shiftKey);
         break;
@@ -2000,6 +2153,7 @@ const Quadros = (() => {
       case "mover":
       case "redim":
       case "girar":
+      case "vertice":
         if (g.mudou) {
           ed.hist.push(g.antes);
           ed.futuro = [];
@@ -2129,6 +2283,7 @@ const Quadros = (() => {
     let mudou = false;
     const novos = [];
     const apagados = new Set();
+    const interiores = []; // formas pintadas acertadas só no meio (não na linha)
     for (const el of ed.doc.els) {
       if (el.trav || !(el.t === "traco" || el.t === "forma" || el.t === "conector") || !cruzam(caixa(el), zona)) {
         novos.push(el);
@@ -2144,6 +2299,12 @@ const Quadros = (() => {
         }
         continue;
       }
+      // Forma pintada acertada só no meio: decide depois (o que está escrito em cima sai primeiro).
+      if (el.t === "forma" && el.preench && !pontos.some((p) => acerta(el, p.x, p.y, r, "linha"))) {
+        if (pontos.some((p) => acerta(el, p.x, p.y, r, true)) && !temAlgoPorCima(el)) interiores.push(el.id);
+        novos.push(el);
+        continue;
+      }
       // Forma sem preenchimento só apaga ao passar na linha: o que está escrito dentro dela sai primeiro.
       if (pontos.some((p) => acerta(el, p.x, p.y, r, true))) {
         mudou = true;
@@ -2152,9 +2313,29 @@ const Quadros = (() => {
         novos.push(el);
       }
     }
+    // O meio de uma forma pintada só apaga se, nesta passada da borracha, nada por cima dela
+    // foi apagado (senão apagar uma linha escrita dentro do triângulo levava o triângulo junto).
+    const g = ed.g && ed.g.tipo === "borracha" ? ed.g : null;
+    if (mudou && g) g.apagouOutro = true;
+    if (!mudou && interiores.length && !(g && g.apagouOutro)) {
+      for (const id of interiores) apagados.add(id);
+      const fora = new Set(interiores);
+      novos.splice(0, novos.length, ...novos.filter((e) => !fora.has(e.id)));
+      mudou = true;
+    }
     if (!mudou) return;
     ed.doc.els = apagados.size ? novos.filter((e) => !(e.t === "conector" && (apagados.has(e.de) || apagados.has(e.para)))) : novos;
     pedirBase();
+  }
+
+  /** Há traço, forma ou conector desenhado por cima desta forma (mais acima na pilha e encostando nela)? */
+  function temAlgoPorCima(el) {
+    const els = ed.doc.els, b = caixa(el);
+    for (let i = els.indexOf(el) + 1; i < els.length; i++) {
+      const o = els[i];
+      if (!o.trav && (o.t === "traco" || o.t === "forma" || o.t === "conector") && cruzam(caixa(o), b)) return true;
+    }
+    return false;
   }
 
   /** Tira do traço os pontos dentro da borracha; devolve os pedaços que sobram (ou null se nada mudou). */
@@ -2218,6 +2399,10 @@ const Quadros = (() => {
     const sel = selecionados().filter((e) => !e.trav);
     if (!sel.length) return;
     const b = caixaDe(sel);
+    if (alca.vertice !== undefined) {
+      ed.g = { tipo: "vertice", id: sel[0].id, i: alca.vertice, antes: ed.doc.els, orig: sel[0], mudou: false };
+      return;
+    }
     if (alca.id === "rot") {
       const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
       const p = mundo(alca.x, alca.y);
@@ -2383,6 +2568,7 @@ const Quadros = (() => {
       const alvo = f === "formas" ? pref.formas : pref[f];
       if (alvo && "cor" in alvo && paleta[i]) {
         alvo.cor = paleta[i];
+        if (ed) setTimeout(() => ed && atualizarCursor());
         gravarPref();
         desenharOpcoes();
       }
@@ -3001,9 +3187,17 @@ const Quadros = (() => {
     if (!ed) return;
     const area = ed.raiz.querySelector(".qd-area");
     const r = area.getBoundingClientRect();
+    const antes = { w: ed.w, h: ed.h };
     ed.dpr = window.devicePixelRatio || 1;
     ed.w = Math.max(1, r.width);
     ed.h = Math.max(1, r.height);
+    // Janela mudou de tamanho (maximizar, tela cheia, voltar): mantém o mesmo ponto no meio da
+    // tela na horizontal e o mesmo topo; a folha continua centralizada.
+    if (antes.w > 1 && (antes.w !== ed.w || antes.h !== ed.h)) {
+      ed.cam.x += (antes.w - ed.w) / 2 / ed.cam.z;
+      prenderCamera();
+      posicionarContexto();
+    }
     for (const c of [ed.base, ed.sobre]) {
       c.width = Math.round(ed.w * ed.dpr);
       c.height = Math.round(ed.h * ed.dpr);
@@ -3098,7 +3292,7 @@ const Quadros = (() => {
     if (!ed) return;
     terminarEdicao();
     const e = ed;
-    await salvar({ miniatura: !!e.editado });
+    await salvar({ miniatura: true }); // sempre: assim miniaturas antigas também se atualizam
     e.observador.disconnect();
     if (e.raf) cancelAnimationFrame(e.raf);
     clearTimeout(e.timerForma);
