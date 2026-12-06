@@ -759,16 +759,10 @@
       if (resto.every((g) => g < 62 * GRAU) && resto.filter((g) => g > 12 * GRAU).length >= 3) return ac.forma;
     }
     if (!usarPoligono && el.erro < 0.11 && el.rx > 0 && el.ry > 0) {
-      let { cx, cy, rx, ry, a } = el;
-      if (Math.min(rx, ry) / Math.max(rx, ry) > 0.86) {
-        rx = ry = (rx + ry) / 2;
-        a = 0;
-      } else {
-        a = encaixarAngulo(a, Math.PI / 2, 10 * GRAU);
-        // Guarda sempre com a rotação entre -45° e 45°.
-        if (Math.abs(Math.abs(a) - Math.PI / 2) < 1e-6) { [rx, ry] = [ry, rx]; a = 0; }
-      }
-      return { k: "elipse", cx, cy, rx, ry, a };
+      // Desenhado à mão sempre vira círculo perfeito (oval só achatando depois com o Selecionar).
+      const { cx, cy } = el;
+      const r = (el.rx + el.ry) / 2;
+      return { k: "elipse", cx, cy, rx: r, ry: r, a: 0 };
     }
     if (V.length >= 3 && V.length <= 10 && ePoli < 0.1) return poligono(V);
     return null;

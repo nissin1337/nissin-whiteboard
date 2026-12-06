@@ -2035,6 +2035,8 @@ const Quadros = (() => {
         }
         // Forma pronta e a caneta continua encostada: mexer estica/encolhe a forma (o lado
         // oposto ao da caneta fica parado), em vez de voltar a desenhar.
+        // Círculo/elipse pronto fica como está: achatar ou mudar o tamanho só com o Selecionar.
+        if (g.forma && g.forma.k === "elipse") break;
         if (g.forma) {
           if (!g.formaBase) {
             const b = F.caixaPartes(F.partes(g.forma, g.larg));
@@ -2050,7 +2052,9 @@ const Quadros = (() => {
           const fator = (pv, av, o, tam) => {
             let den = av - o;
             if (Math.abs(den) < Math.max(tam * 0.5, min)) den = Math.sign(den || 1) * Math.max(tam * 0.5, min);
-            return Math.max(0.05, 1 + (pv - av) / den);
+            // Passando do lado parado, a forma vira para o outro lado (espelha) em vez de travar.
+            const f = 1 + (pv - av) / den;
+            return Math.abs(f) < 0.02 ? (f < 0 ? -0.02 : 0.02) : f;
           };
           const sx = fator(p.x, B.a.x, B.ox, B.w), sy = fator(p.y, B.a.y, B.oy, B.h);
           g.forma = F.transformar(B.forma, (x, y) => [B.ox + (x - B.ox) * sx, B.oy + (y - B.oy) * sy], sx, sy);
