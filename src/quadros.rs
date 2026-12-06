@@ -115,7 +115,8 @@ pub struct Pagina {
 #[serde(tag = "tipo", rename_all = "lowercase")]
 pub enum Importado {
     Imagem { arq: String, nome: String },
-    Pdf { nome: String, paginas: Vec<Pagina> },
+    // caminho: o arquivo original, para a interface procurar o gabarito dentro dele.
+    Pdf { nome: String, paginas: Vec<Pagina>, caminho: String },
 }
 
 #[derive(Serialize)]
@@ -135,7 +136,8 @@ async fn importar(pasta: PathBuf, caminhos: Vec<PathBuf>) -> R<Resultado> {
             let nome = caminho.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let ext = caminho.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
             let res = if ext == "pdf" {
-                pdf::converter(&caminho, &pasta).map(|paginas| Importado::Pdf { nome: nome.clone(), paginas })
+                pdf::converter(&caminho, &pasta)
+                    .map(|paginas| Importado::Pdf { nome: nome.clone(), paginas, caminho: caminho.to_string_lossy().into_owned() })
             } else if IMAGENS.contains(&ext.as_str()) {
                 let arq = nome_unico("img", &ext);
                 std::fs::copy(&caminho, pasta.join(&arq))
@@ -197,6 +199,102 @@ pub fn salvar_imagem(estado: State<'_, Estado>, quadro: i64, base64: String, ext
 #[tauri::command]
 pub async fn escolher_arquivos(_quadro: i64) -> R<Option<Resultado>> {
     Err("Use o seletor de arquivos do sistema.".into())
+}
+
+// ---------- Gabarito: o texto do PDF é lido na interface (pdf.js) ----------
+
+/// Bytes de um PDF escolhido/arrastado (para achar o gabarito dentro dele).
+#[tauri::command]
+pub async fn ler_pdf(caminho: String) -> R<tauri::ipc::Response> {
+    let p = PathBuf::from(&caminho);
+    if !p.extension().map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false) {
+        return Err("Não é um PDF.".into());
+    }
+    let bytes = tauri::async_runtime::spawn_blocking(move || std::fs::read(&p))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("Erro ao ler o PDF: {e}"))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Guarda na pasta do quadro o PDF do gabarito resolvido (para mostrar a resolução de cada questão).
+#[tauri::command]
+pub fn guardar_pdf(estado: State<'_, Estado>, quadro: i64, base64: String) -> R<String> {
+    let bytes = base64::engine::general_purpose::STANDARD.decode(base64.trim()).map_err(|e| e.to_string())?;
+    let pasta = estado.db().pasta_quadro(quadro);
+    std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
+    let arq = nome_unico("gabarito", "pdf");
+    std::fs::write(pasta.join(&arq), bytes).map_err(|e| format!("Erro ao gravar o PDF: {e}"))?;
+    Ok(arq)
+}
+
+/// Bytes de um PDF guardado na pasta do quadro.
+#[tauri::command]
+pub async fn ler_pdf_quadro(estado: State<'_, Estado>, quadro: i64, arq: String) -> R<tauri::ipc::Response> {
+    let valido = arq.to_ascii_lowercase().ends_with(".pdf")
+        && arq.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+        && !arq.contains("..");
+    if !valido {
+        return Err("Arquivo inválido.".into());
+    }
+    let caminho = estado.db().pasta_quadro(quadro).join(&arq);
+    let bytes = tauri::async_runtime::spawn_blocking(move || std::fs::read(&caminho))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("Erro ao ler o PDF do gabarito: {e}"))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Procura no computador um PDF que já está no quadro (importado antes de o app achar gabaritos),
+/// para ler o gabarito dele sem precisar adicioná-lo de novo. Primeiro nas pastas de onde vieram
+/// outros PDFs, depois nas pastas do usuário e nos outros discos (D:, E:...).
+#[tauri::command]
+pub async fn achar_pdf(nome: String, pastas: Vec<String>) -> R<Option<String>> {
+    if !nome.to_ascii_lowercase().ends_with(".pdf") || nome.contains(['/', '\\']) || nome.contains("..") {
+        return Err("Nome inválido.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let alvo = nome.to_lowercase();
+        let mut raizes: Vec<PathBuf> = pastas.iter().map(PathBuf::from).collect();
+        if let Some(casa) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+            for p in ["Downloads", "Desktop", "Documents", "OneDrive", "Área de Trabalho"] {
+                raizes.push(casa.join(p));
+            }
+        }
+        for letra in b'D'..=b'Z' {
+            raizes.push(PathBuf::from(format!("{}:\\", letra as char)));
+        }
+        let mut vistos = 0usize;
+        for raiz in raizes {
+            if let Some(achado) = procurar_em(&raiz, &alvo, 0, &mut vistos) {
+                return Some(achado.to_string_lossy().into_owned());
+            }
+        }
+        None
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+fn procurar_em(pasta: &Path, alvo: &str, nivel: u32, vistos: &mut usize) -> Option<PathBuf> {
+    const PULAR: [&str; 8] = ["$recycle.bin", "system volume information", "windows", "program files", "program files (x86)", "programdata", "node_modules", "appdata"];
+    if nivel > 9 || *vistos > 300_000 {
+        return None;
+    }
+    let lista = std::fs::read_dir(pasta).ok()?;
+    let mut subpastas = Vec::new();
+    for ent in lista.flatten() {
+        *vistos += 1;
+        let nome = ent.file_name().to_string_lossy().to_lowercase();
+        let Ok(tipo) = ent.file_type() else { continue };
+        if tipo.is_file() && nome == alvo {
+            return Some(ent.path());
+        }
+        if tipo.is_dir() && !nome.starts_with('.') && !PULAR.contains(&nome.as_str()) {
+            subpastas.push(ent.path());
+        }
+    }
+    subpastas.into_iter().find_map(|s| procurar_em(&s, alvo, nivel + 1, vistos))
 }
 
 /// Salva o quadro como PNG onde o usuário escolher.

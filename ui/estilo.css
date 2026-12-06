@@ -804,3 +804,29 @@ label.rotulo-campo { display: block; font-size: 13px; color: var(--suave); margi
   .qd-ferr-sep { display: none; }
   .qd-ferr-pdf { height: 42px; }
 }
+
+/* Gabarito */
+.qd-pop.qd-pop-gab { width: min(440px, calc(100vw - 24px)); max-width: none; max-height: min(78vh, 760px); overflow: auto; }
+.qd-gab-botao.tem { color: var(--ouro); }
+.qd-gab-busca { display: flex; align-items: center; gap: 10px; margin: 8px 0 10px; font-size: 13px; color: var(--suave); }
+.qd-gab-busca input { flex: 1; min-width: 0; font-size: 18px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--borda); background: var(--cartao-2); color: var(--texto); }
+.qd-gab-resp { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--cartao-2); margin-bottom: 8px; }
+.qd-gab-resp b { font-size: 22px; line-height: 1.25; word-break: break-word; }
+.qd-gab-resp small, .qd-gab-outras small, .qd-gab-resol-topo small { color: var(--suave); font-size: 12px; }
+.qd-gab-outras { margin: 0 0 8px; font-size: 13px; }
+.qd-gab-outras summary { cursor: pointer; color: var(--suave); }
+.qd-gab-outras div { padding: 4px 2px; }
+.qd-gab-resol { margin-bottom: 8px; }
+.qd-gab-resol [data-recortes] { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
+.qd-gab-recorte { display: block; border-radius: 8px; background: #fff; max-width: 100%; }
+.qd-gab-fontes { margin-top: 6px; }
+.qd-gab-fonte { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 0; border-top: 1px solid var(--borda); }
+.qd-gab-fonte span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qd-gab-fonte small { color: var(--suave); white-space: nowrap; }
+.qd-gab-tirar { border: 0; background: transparent; color: var(--suave); font-size: 16px; cursor: pointer; padding: 0 4px; }
+.qd-gab-tirar:hover { color: var(--texto); }
+.qd-gab-resol-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.qd-gab-resol.preto .qd-gab-recorte { filter: invert(1) hue-rotate(180deg); }
+.qd-gab-materias { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.qd-gab-materias > span { width: 100%; font-size: 13px; color: var(--suave); margin-bottom: 2px; }
+.qd-gab-resp small a { color: var(--ouro); }

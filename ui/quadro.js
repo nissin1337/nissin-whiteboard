@@ -29,6 +29,7 @@ const Quadros = (() => {
     cenas: '<path d="M6 3h12v18l-6-4-6 4z"/>',
     fundo: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
     ajuda: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17v.01"/>',
+    gabarito: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
     travar: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     destravar: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
     duplicar: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
@@ -43,6 +44,7 @@ const Quadros = (() => {
     pagMais: '<path d="M6 3h9l4 4v14H6z"/><path d="M12.5 10.5v6M9.5 13.5h6"/>',
     pagMenos: '<path d="M6 3h9l4 4v14H6z"/><path d="M9.5 13.5h6"/>',
     barras: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M8 15h13"/>',
+    regular: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><path d="M12 8v8M8.5 10l7 4M8.5 14l7-4" stroke-dasharray="1.5 2"/>',
     fundoPreto: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>',
     vazio: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21l4-4 4 4M7 10l3 3 3-2 4 3"/>',
   };
@@ -124,7 +126,7 @@ const Quadros = (() => {
   // Páginas A4 em pé (em px de tela a 100%, igual às páginas de PDF), uma embaixo da outra.
   const PAG_W = 794, PAG_H = 1123, PAG_VAO = 28, PAG_PASSO = PAG_H + PAG_VAO;
   const FONTE = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
-  const ESPERA_FORMA = 550; // ms parado no fim do traço para virar forma
+  const ESPERA_FORMA = 900; // ms parado no fim do traço para virar forma
   // Laser: os traços ficam inteiros enquanto você desenha e somem juntos
   // LASER_ESPERA ms depois de levantar a caneta (esmaecendo em LASER_SUMIR ms).
   const LASER_ESPERA = 1200, LASER_SUMIR = 400;
@@ -1519,6 +1521,54 @@ const Quadros = (() => {
   }
 
   // ----------------------------------------------- barra de contexto (seleção)
+  /** Deixa um polígono regular (todos os lados e ângulos iguais), no mesmo lugar e tamanho.
+   *  O giro fica o mais perto do desenhado, e "encaixa" reto (lado de baixo deitado ou ponta para cima) quando está quase. */
+  function regularizar(g) {
+    const n = g.pts.length / 2;
+    let cx = 0, cy = 0;
+    for (let i = 0; i < n; i++) { cx += g.pts[i * 2]; cy += g.pts[i * 2 + 1]; }
+    cx /= n; cy /= n;
+    let r = 0, area = 0;
+    const ang = [];
+    for (let i = 0; i < n; i++) {
+      const x = g.pts[i * 2] - cx, y = g.pts[i * 2 + 1] - cy;
+      r += Math.hypot(x, y);
+      ang.push(Math.atan2(y, x));
+      const j = (i + 1) % n;
+      area += x * (g.pts[j * 2 + 1] - cy) - (g.pts[j * 2] - cx) * y;
+    }
+    r /= n;
+    const dir = area >= 0 ? 1 : -1; // mantém o sentido em que os vértices foram desenhados
+    const passo = (2 * Math.PI) / n;
+    // Giro médio: média circular de (ângulo do vértice i − i·passo), na simetria do polígono.
+    let sx = 0, sy = 0;
+    ang.forEach((a, i) => { const d = (a - dir * i * passo) * n; sx += Math.cos(d); sy += Math.sin(d); });
+    let fase = Math.atan2(sy, sx) / n;
+    const mod = (v) => ((v % passo) + passo) % passo;
+    let melhor = null;
+    for (const alvo of [-Math.PI / 2, 0, -Math.PI / 2 + passo / 2, passo / 2]) {
+      let d = mod(alvo) - mod(fase);
+      if (d > passo / 2) d -= passo;
+      if (d < -passo / 2) d += passo;
+      if (Math.abs(d) < (12 * Math.PI) / 180 && (!melhor || Math.abs(d) < Math.abs(melhor))) melhor = d;
+    }
+    if (melhor !== null) fase += melhor;
+    // Começa pelo vértice que estava mais perto do primeiro desenhado (os vértices não trocam de lugar).
+    let k0 = 0, dmin = Infinity;
+    for (let k = 0; k < n; k++) {
+      const a = fase + dir * k * passo;
+      const d = Math.hypot(cx + r * Math.cos(a) - g.pts[0], cy + r * Math.sin(a) - g.pts[1]);
+      if (d < dmin) { dmin = d; k0 = k; }
+    }
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = fase + dir * (k0 + i) * passo;
+      pts.push(cx + r * Math.cos(a), cy + r * Math.sin(a));
+    }
+    return { ...g, pts };
+  }
+  const podeRegularizar = (e) => e.t === "forma" && e.g && e.g.k === "poli" && e.g.f !== false && e.g.pts.length / 2 >= 3 && e.g.pts.length / 2 <= 12 && !e.trav;
+
   function atualizarContexto() {
     const barra = ed.raiz.querySelector(".qd-contexto");
     const sel = selecionados();
@@ -1546,6 +1596,7 @@ const Quadros = (() => {
       const p = sel.find((e) => e.t === "forma").preench || 0;
       html += `<button class="qd-chip" data-preench title="Preenchimento">${svg("preencher")}<span>${["Sem fundo", "Fundo leve", "Fundo cheio"][p]}</span></button>` + sep;
     }
+    if (sel.some(podeRegularizar)) html += `<button class="qd-chip" data-regular title="Alinhar: deixa os lados e ângulos iguais (hexágono, pentágono, triângulo… regulares)">${svg("regular")}<span>Alinhar</span></button>` + sep;
     if (tipos.has("texto")) html += `<button class="qd-chip" data-tam="-1">A−</button><button class="qd-chip" data-tam="1">A+</button>` + sep;
     const pdfs = sel.filter((e) => e.pdf);
     if (pdfs.length) {
@@ -1583,6 +1634,8 @@ const Quadros = (() => {
     };
     const fp = barra.querySelector("[data-fundo-preto]");
     if (fp) fp.onclick = alternarFundoPreto;
+    const rg = barra.querySelector("[data-regular]");
+    if (rg) rg.onclick = () => mudar((e) => (podeRegularizar(e) ? { ...e, g: regularizar(e.g) } : e));
     barra.querySelector("[data-apagar]").onclick = apagarSelecao;
     posicionarContexto();
   }
@@ -2844,8 +2897,9 @@ const Quadros = (() => {
           const bytes = new Uint8Array(await arq.arrayBuffer());
           if (/\.pdf$/i.test(nome) || arq.type === "application/pdf") {
             carregando("Convertendo o PDF…");
+            const copia = bytes.slice(); // o pdf.js toma posse do buffer; a cópia é para achar o gabarito
             const paginas = await converterPdfWeb(id, bytes, (i, n) => carregando(`Convertendo o PDF… página ${i} de ${n}`));
-            r.itens.push({ tipo: "pdf", nome, paginas });
+            r.itens.push({ tipo: "pdf", nome, paginas, bytes: copia });
           } else if (/^image\//.test(arq.type) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(nome)) {
             carregando("Importando…");
             let ext = (nome.match(/\.(png|jpe?g|gif|webp|bmp)$/i) || [])[1] || (arq.type.split("/")[1] || "png");
@@ -2926,6 +2980,8 @@ const Quadros = (() => {
     let i = 0;
     while (i < ed.doc.els.length && ed.doc.els[i].pdf) i++;
     aplicar([...ed.doc.els.slice(0, i), ...paginas, ...ed.doc.els.slice(i), ...topo], Math.max(nAntes, pagQuadro));
+    // Procura o gabarito dentro dos PDFs importados (em segundo plano).
+    for (const item of r.itens) if (item.tipo === "pdf") gabaritoDoImportado(item);
     if (primeira) {
       const z = ed.cam.z;
       ed.cam = { z, x: PAG_W / 2 - ed.w / 2 / z, y: Math.floor(primeira.y / PAG_PASSO) * PAG_PASSO - 40 / z };
@@ -2979,6 +3035,352 @@ const Quadros = (() => {
           avisar(String(erro), true);
         }
       }
+    });
+  }
+
+  // ======================================================================
+  // Gabarito: respostas lidas do PDF da lista (ou de um PDF de gabarito à parte),
+  // consultadas pelo número da questão, sem ver as outras.
+  // ======================================================================
+  let gabLib = null;
+  async function gabPdfJs() {
+    if (!gabLib) {
+      gabLib = await import("./pdfjs/pdf.min.mjs");
+      gabLib.GlobalWorkerOptions.workerSrc = new URL("pdfjs/pdf.worker.min.mjs", location.href).href;
+    }
+    return gabLib;
+  }
+
+  /** Abre o PDF no pdf.js; devolve a tarefa (tarefa.promise é o documento; tarefa.destroy() fecha). */
+  async function gabAbrirPdf(bytes) {
+    const lib = await gabPdfJs();
+    const base = new URL("pdfjs/", location.href).href;
+    // O pdf.js toma posse do buffer: passa uma cópia.
+    return lib.getDocument({
+      data: bytes.slice(), cMapUrl: base + "cmaps/", cMapPacked: true,
+      standardFontDataUrl: base + "standard_fonts/", wasmUrl: base + "wasm/",
+    });
+  }
+
+  async function gabLer(bytes, aoProgredir) {
+    const tarefa = await gabAbrirPdf(bytes);
+    try {
+      return await Gabarito.analisarDocumento(await tarefa.promise, aoProgredir);
+    } finally {
+      tarefa.destroy();
+    }
+  }
+
+  function gabBase64(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
+  function gabEscolherPdf() {
+    return new Promise((ok) => {
+      const campo = document.createElement("input");
+      campo.type = "file";
+      campo.accept = "application/pdf,.pdf";
+      campo.style.display = "none";
+      document.body.appendChild(campo);
+      campo.onchange = () => { ok(campo.files[0] || null); campo.remove(); };
+      campo.oncancel = () => { ok(null); campo.remove(); };
+      campo.click();
+    });
+  }
+
+  const gabContar = (g) => (g.listas || []).reduce((a, s) => a + Object.keys(s.respostas).length, 0);
+  const gabSemExt = (n) => String(n || "").replace(/\.pdf$/i, "");
+
+  function gabGuardar(g) {
+    const resto = (ed.doc.gabaritos || []).filter((x) => !(x.nome === g.nome && !!x.doQuadro === !!g.doQuadro));
+    ed.doc.gabaritos = [...resto, g];
+    agendarSalvar();
+  }
+
+  /** Depois de importar um PDF: procura o gabarito dentro dele, sem travar a tela. */
+  /** PDFs que já estavam no quadro antes de o app achar gabaritos: procura o arquivo no computador
+   *  (pelo nome) e lê o gabarito que vem dentro dele, sem precisar adicionar de novo. Uma vez por PDF. */
+  let gabVerificando = false;
+  async function verificarPdfsDoQuadro() {
+    if (!ed || gabVerificando || !window.__TAURI__) return;
+    const id = ed.id;
+    const feitos = new Set([...(ed.doc.gabVerificados || []), ...gabs0().map((g) => g.nome)]);
+    const nomes = [...new Set(ed.doc.els.filter((e) => e.pdf).map((e) => e.pdf))].filter((n) => !feitos.has(n));
+    if (!nomes.length) return;
+    gabVerificando = true;
+    try {
+      for (const nome of nomes) {
+        let caminho = null;
+        try { caminho = await invoke("achar_pdf", { nome, pastas: gabPastas() }); } catch { caminho = null; }
+        if (!ed || ed.id !== id) return;
+        if (caminho) {
+          gabLembrarPasta(caminho);
+          await gabaritoDoImportado({ nome, caminho });
+          if (!ed || ed.id !== id) return;
+        }
+        // Mesmo sem achar, não procura de novo toda vez que abrir (dá para adicionar à mão no botão Gabarito).
+        ed.doc.gabVerificados = [...new Set([...(ed.doc.gabVerificados || []), nome])];
+        agendarSalvar();
+      }
+    } finally {
+      gabVerificando = false;
+    }
+  }
+  const gabs0 = () => (ed && ed.doc.gabaritos) || [];
+  const gabPastas = () => { try { return JSON.parse(localStorage.getItem("quadro.pastasPdf") || "[]"); } catch { return []; } };
+  function gabLembrarPasta(caminho) {
+    const pasta = caminho.replace(/[\\/][^\\/]*$/, "");
+    if (!pasta) return;
+    localStorage.setItem("quadro.pastasPdf", JSON.stringify([pasta, ...gabPastas().filter((p) => p !== pasta)].slice(0, 12)));
+  }
+
+  async function gabaritoDoImportado(item) {
+    const id = ed && ed.id;
+    try {
+      let bytes = item.bytes;
+      if (!bytes && item.caminho) {
+        gabLembrarPasta(item.caminho);
+        bytes = new Uint8Array(await invoke("ler_pdf", { caminho: item.caminho }));
+      }
+      if (!bytes) return;
+      const r = await gabLer(bytes);
+      if (!r.listas.length || !ed || ed.id !== id) return;
+      gabGuardar({ nome: item.nome, doQuadro: true, listas: r.listas });
+      avisar(`Gabarito encontrado no PDF (${gabContar({ listas: r.listas })} respostas). Consulte pelo botão Gabarito.`);
+      atualizarBotaoGabarito();
+    } catch (erro) {
+      console.warn("gabarito:", erro);
+    }
+  }
+
+  /** Botão "Adicionar PDF": lê o gabarito; se for uma lista resolvida, guarda o PDF para mostrar as resoluções. */
+  async function adicionarPdfGabarito(dado) {
+    const arq = dado || (await gabEscolherPdf());
+    if (!arq || !ed) return;
+    const id = ed.id;
+    const nome = arq.name || "gabarito.pdf";
+    carregando("Lendo o gabarito…");
+    try {
+      const bytes = new Uint8Array(await arq.arrayBuffer());
+      const r = await gabLer(bytes, (i, n) => carregando(`Lendo o gabarito… página ${i} de ${n}`));
+      if (!ed || ed.id !== id) return;
+      const nomesDoQuadro = new Set(ed.doc.els.filter((e) => e.pdf).map((e) => gabSemExt(e.pdf)));
+      const doQuadro = nomesDoQuadro.has(gabSemExt(nome));
+      const res = r.resolucoes && Object.values(r.resolucoes).some((q) => q.letra) && !doQuadro ? r.resolucoes : null;
+      if (!r.listas.length && !res) {
+        avisar("Não achei gabarito nesse PDF (nem lista de respostas, nem questões resolvidas).", true);
+        return;
+      }
+      const g = { nome, doQuadro, listas: r.listas };
+      if (res) {
+        carregando("Guardando o PDF do gabarito…");
+        g.arq = await invoke("guardar_pdf", { quadro: id, base64: gabBase64(bytes) });
+        g.resolucoes = res;
+        g.tamanhos = r.tamanhos;
+      }
+      gabGuardar(g);
+      const partes = [];
+      if (g.listas.length) partes.push(`${gabContar(g)} respostas`);
+      if (res) partes.push(`${Object.keys(res).length} questões resolvidas`);
+      avisar(`Gabarito adicionado: ${partes.join(" e ")}.`);
+      atualizarBotaoGabarito();
+    } catch (erro) {
+      avisar("Não foi possível ler o PDF: " + (erro && erro.message ? erro.message : erro), true);
+    } finally {
+      carregando(null);
+    }
+  }
+
+  /** Página do PDF que está no meio da tela (para escolher a lista certa quando a numeração recomeça). */
+  function gabPaginaAtual() {
+    const c = mundo(ed.w / 2, ed.h / 2);
+    let melhor = null, d0 = Infinity;
+    for (const el of ed.doc.els) {
+      if (!el.pdf || !el.pag) continue;
+      const d = c.y < el.y ? el.y - c.y : c.y > el.y + el.h ? c.y - el.y - el.h : 0;
+      if (d < d0) { d0 = d; melhor = el; }
+    }
+    return melhor ? melhor.pag : 0;
+  }
+
+  const gabDocs = new Map(); // arq -> Promise<documento do pdf.js>
+  function gabDocGuardado(arq) {
+    if (!gabDocs.has(arq)) {
+      const id = ed.id;
+      gabDocs.set(arq, invoke("ler_pdf_quadro", { quadro: id, arq }).then((b) => gabAbrirPdf(new Uint8Array(b))).then((t) => t.promise));
+    }
+    return gabDocs.get(arq);
+  }
+
+  /** Desenha o trecho do PDF resolvido com a questão (do começo dela até a próxima). */
+  async function gabDesenharResolucao(alvo, g, q, largura) {
+    const doc = await gabDocGuardado(g.arq);
+    const dpr = window.devicePixelRatio || 1;
+    // PDF em duas colunas: recorta só a coluna da questão (a questão do lado não aparece junto).
+    const xs = q.ini.x == null ? [] : Object.values(g.resolucoes || {}).map((o) => o.ini.x).filter((x) => x != null);
+    const colDir = xs.filter((x) => x > q.ini.x + 150).sort((a, b) => a - b)[0];
+    const colEsq = xs.some((x) => Math.abs(x - q.ini.x) > 150) ? Math.max(0, q.ini.x - 14) : 0;
+    for (let p = q.ini.pag; p <= q.fim.pag; p++) {
+      const pag = await doc.getPage(p);
+      const v1 = pag.getViewport({ scale: 1 });
+      // Topo e base do trecho nesta página, em pontos do PDF (y cresce para cima).
+      let topo = p === q.ini.pag ? Math.min(v1.height, q.ini.y + 8) : v1.height;
+      let base = p === q.fim.pag ? Math.max(0, q.fim.y) : 0;
+      if (p === q.fim.pag && p !== q.ini.pag && topo - base < 90) continue; // a próxima começa logo no topo
+      if (topo - base < 10) continue;
+      const xa = colEsq, xb = colDir ? Math.min(v1.width, colDir - 8) : v1.width;
+      const escala = (largura / (xb - xa)) * dpr;
+      const v = pag.getViewport({ scale: escala });
+      const cheio = document.createElement("canvas");
+      cheio.width = Math.round(v.width);
+      cheio.height = Math.round(v.height);
+      const cx = cheio.getContext("2d");
+      cx.fillStyle = "#fff";
+      cx.fillRect(0, 0, cheio.width, cheio.height);
+      await pag.render({ canvas: cheio, canvasContext: cx, viewport: v }).promise;
+      const y0 = Math.round((v1.height - topo) * escala), y1 = Math.round((v1.height - base) * escala);
+      const recorte = document.createElement("canvas");
+      recorte.width = Math.round((xb - xa) * escala);
+      recorte.height = Math.max(1, y1 - y0);
+      recorte.getContext("2d").drawImage(cheio, -Math.round(xa * escala), -y0);
+      recorte.style.width = `${largura}px`;
+      recorte.className = "qd-gab-recorte";
+      alvo.appendChild(recorte);
+    }
+  }
+
+  /** Resolução com fundo preto: o que o quadro guardou, senão igual aos PDFs do quadro (ou à Configuração). */
+  function gabPreto() {
+    if (typeof ed.doc.gabPreto === "boolean") return ed.doc.gabPreto;
+    const pdfs = ed.doc.els.filter((e) => e.pdf);
+    return pdfs.length ? pdfs.some((e) => e.escuro) : !!config.pdfPreto;
+  }
+
+  /** Nome curto da matéria de uma lista: "Gabarito - Semana 01 - Álgebra - Conjuntos" → "Álgebra - Conjuntos".
+   *  Se dois nomes ficam iguais (ex.: "GABARITO"), diferencia pela página. */
+  function gabNomeMateria(a, todas) {
+    const limpo = (t) => t.replace(/^(?:\d+(?:\.\d+)*\.?\s*)?gabarito\b[\s:–—-]*/i, "").replace(/^semana\s*\d+\s*[–—-]\s*/i, "").replace(/(?<=\p{L})-$/u, "…").trim();
+    const nome = limpo(a.s.titulo) || a.s.titulo || "Lista";
+    const repetido = todas.some((b) => b !== a && b.s !== a.s && limpo(b.s.titulo) === limpo(a.s.titulo));
+    return repetido || nome === "Lista" || !limpo(a.s.titulo) ? `${nome} (pág. ${a.s.pag})` : nome;
+  }
+
+  function atualizarBotaoGabarito() {
+    const b = ed && ed.raiz.querySelector('[data-acao="gabarito"]');
+    if (b) b.classList.toggle("tem", !!(ed.doc.gabaritos && ed.doc.gabaritos.length));
+  }
+
+  function popoverGabarito(botao) {
+    const gabs = () => ed.doc.gabaritos || [];
+    const htmlFontes = () => gabs().map((g, i) => `
+      <div class="qd-gab-fonte">
+        <span title="${esc(g.nome)}">${esc(gabSemExt(g.nome))}</span>
+        <small>${[g.listas && g.listas.length ? gabContar(g) + " resp." : "", g.resolucoes ? Object.keys(g.resolucoes).length + " resolvidas" : ""].filter(Boolean).join(" · ")}</small>
+        <button class="qd-gab-tirar" data-tirar="${i}" title="Tirar este gabarito do quadro">×</button>
+      </div>`).join("");
+    popover(botao, `
+      <h4>Gabarito</h4>
+      <div data-gab-corpo></div>
+      <div class="qd-gab-fontes" data-gab-fontes></div>
+      <button class="botao" data-gab-add>${svg("inserir")}<span>Adicionar PDF do gabarito</span></button>`, (pop) => {
+      pop.classList.add("qd-pop-gab");
+      const rb = botao.getBoundingClientRect(), rr = ed.raiz.getBoundingClientRect();
+      pop.style.left = `${Math.max(10, Math.min(rb.left - rr.left, rr.width - pop.offsetWidth - 10))}px`;
+      const corpo = pop.querySelector("[data-gab-corpo]");
+      let atual = 0; // a última busca digitada (uma resposta antiga não pode sobrescrever a nova)
+      let materia = null; // lista escolhida quando o número aparece em várias matérias (vale enquanto o painel está aberto)
+      const desenhar = () => {
+        pop.querySelector("[data-gab-fontes]").innerHTML = htmlFontes();
+        pop.querySelectorAll("[data-tirar]").forEach((b) => (b.onclick = () => {
+          const g = gabs()[Number(b.dataset.tirar)];
+          ed.doc.gabaritos = gabs().filter((x) => x !== g);
+          agendarSalvar();
+          atualizarBotaoGabarito();
+          desenhar();
+        }));
+        if (!gabs().length) {
+          corpo.innerHTML = gabVerificando ? `<span class="qd-dica">Procurando o gabarito nos PDFs deste quadro…</span>` : `<span class="qd-dica">Este quadro ainda não tem gabarito. Adicione o PDF do gabarito (ou o próprio PDF da lista, se o gabarito estiver no fim dele).</span>`;
+          return;
+        }
+        if (!corpo.querySelector("input")) {
+          corpo.innerHTML = `
+            <label class="qd-gab-busca"><span>Questão nº</span><input type="text" inputmode="numeric" autocomplete="off" placeholder="ex.: 12"></label>
+            <div class="qd-gab-res" data-gab-res></div>`;
+          const campo = corpo.querySelector("input");
+          campo.oninput = () => mostrar(campo.value, ++atual);
+          campo.onkeydown = (e) => { if (e.key === "Escape") fecharPopovers(); e.stopPropagation(); };
+          setTimeout(() => campo.focus(), 30);
+        }
+      };
+      const mostrar = async (valor, vez) => {
+        const res = corpo.querySelector("[data-gab-res]");
+        const n = (String(valor).match(/\d+/) || [])[0];
+        if (!n || !res) { if (res) res.innerHTML = ""; return; }
+        const r = Gabarito.procurar(gabs(), n, gabPaginaAtual());
+        if (!r.listas.length && !r.resolucao) {
+          res.innerHTML = `<span class="qd-dica">Não achei a questão ${esc(n)} no gabarito.</span>`;
+          return;
+        }
+        let html = "";
+        // O mesmo número em listas com respostas diferentes (ex.: um PDF com várias matérias, cada uma
+        // começando do 1): pergunta a matéria antes de mostrar. A mesma resposta repetida (a tabela que
+        // também vem no PDF resolvido) não conta.
+        const igual = (a, b) => a.resposta.trim().toLowerCase() === b.resposta.trim().toLowerCase();
+        const varias = r.listas.some((a) => !igual(a, r.listas[0]));
+        const chave = (a) => a.g.nome + "|" + a.s.pag + "|" + a.s.titulo;
+        let prim = r.listas[0];
+        if (varias) {
+          const escolhida = materia && r.listas.find((a) => chave(a) === materia);
+          if (!escolhida) {
+            const opcoes = r.listas.filter((a, i) => r.listas.findIndex((b) => chave(b) === chave(a)) === i);
+            html += `<div class="qd-gab-materias"><span>A questão ${esc(n)} aparece em mais de uma matéria. Qual você quer ver?</span>${opcoes.map((a) => `<button class="qd-chip" data-materia="${esc(chave(a))}">${esc(gabNomeMateria(a, opcoes))}</button>`).join("")}</div>`;
+            res.innerHTML = html;
+            res.querySelectorAll("[data-materia]").forEach((b) => (b.onclick = () => {
+              materia = b.dataset.materia;
+              mostrar(valor, ++atual);
+            }));
+            return;
+          }
+          prim = escolhida;
+        }
+        const letra = r.resolucao && r.resolucao.q.letra;
+        if (prim) html += `<div class="qd-gab-resp"><b>${esc(prim.resposta)}</b><small>${esc(varias ? gabNomeMateria(prim, r.listas) : prim.s.titulo)} · pág. ${prim.s.pag}${varias ? ` · <a href="#" data-trocar-materia>trocar matéria</a>` : ""}</small></div>`;
+        else if (letra) html += `<div class="qd-gab-resp"><b>${esc(letra)}</b><small>marcada na resolução</small></div>`;
+        if (r.resolucao) html += `<div class="qd-gab-resol ${gabPreto() ? "preto" : ""}"><div class="qd-gab-resol-topo"><small>Resolução (${esc(gabSemExt(r.resolucao.g.nome))})</small><button class="qd-chip ${gabPreto() ? "ativo" : ""}" data-gab-preto title="Mostra a resolução com fundo preto">${svg("fundoPreto")}<span>Fundo preto</span></button></div><div data-recortes><span class="qd-dica">Carregando…</span></div></div>`;
+        res.innerHTML = html;
+        const tm = res.querySelector("[data-trocar-materia]");
+        if (tm) tm.onclick = (e) => {
+          e.preventDefault();
+          materia = null;
+          mostrar(valor, ++atual);
+        };
+        const bp = res.querySelector("[data-gab-preto]");
+        if (bp) bp.onclick = () => {
+          ed.doc.gabPreto = !gabPreto();
+          agendarSalvar();
+          bp.classList.toggle("ativo", ed.doc.gabPreto);
+          res.querySelector(".qd-gab-resol").classList.toggle("preto", ed.doc.gabPreto);
+        };
+        if (r.resolucao) {
+          const alvo = res.querySelector("[data-recortes]");
+          try {
+            const tmp = document.createElement("div");
+            await gabDesenharResolucao(tmp, r.resolucao.g, r.resolucao.q, Math.max(200, alvo.clientWidth || 380));
+            if (vez !== atual) return;
+            alvo.innerHTML = "";
+            alvo.append(...tmp.childNodes);
+          } catch (erro) {
+            alvo.innerHTML = `<span class="qd-dica">Não foi possível mostrar a resolução: ${esc(String(erro && erro.message ? erro.message : erro))}</span>`;
+          }
+        }
+      };
+      pop.querySelector("[data-gab-add]").onclick = async () => {
+        await adicionarPdfGabarito();
+        if (pop.isConnected) desenhar();
+      };
+      desenhar();
     });
   }
 
@@ -3199,6 +3601,7 @@ const Quadros = (() => {
         ${ANDROID ? "" : `<button class="qd-icone" data-acao="pagMais" title="Adicionar uma página depois desta">${svg("pagMais")}</button>
         <button class="qd-icone" data-acao="pagMenos" title="Apagar esta página (Ctrl+Z desfaz)">${svg("pagMenos")}</button>
         <span class="qd-sep"></span>`}
+        <button class="qd-icone qd-gab-botao" data-acao="gabarito" title="Gabarito: ver a resposta pelo número da questão">${svg("gabarito")}</button>
         <button class="qd-icone qd-so-largo" data-acao="cenas" title="Cenas">${svg("cenas")}</button>
         <button class="qd-icone qd-so-largo" data-acao="fundo" title="Fundo do quadro">${svg("fundo")}</button>
         <button class="qd-icone qd-so-largo" data-acao="inserir" title="Inserir PDF ou imagem (${teclaDe("inserir")})">${svg("inserir")}</button>
@@ -3243,6 +3646,7 @@ const Quadros = (() => {
       cam: doc.cam,
       modo: doc.modo,
       paginas: doc.paginas,
+      gabaritos: Array.isArray(doc.gabaritos) ? doc.gabaritos : [],
     };
     const pagina = document.getElementById("pagina");
     document.querySelector(".app").classList.add("modo-quadro");
@@ -3256,6 +3660,8 @@ const Quadros = (() => {
       ultimaMini: Date.now(), pendente: false, editando: null, ponteiro: null, espaco: false,
     };
     ligarEditor();
+    atualizarBotaoGabarito();
+    setTimeout(verificarPdfsDoQuadro, 1500); // gabarito dentro de PDFs que já estavam no quadro
     history[history.state && history.state.quadro ? "replaceState" : "pushState"]({ quadro: q.id }, "");
     aplicarBarras();
     redimensionarTela();
@@ -3342,6 +3748,7 @@ const Quadros = (() => {
       enquadrar: () => enquadrar(caixaDe(ed.doc.els)),
       cenas: (b) => popoverCenas(b),
       fundo: (b) => popoverFundo(b),
+      gabarito: (b) => popoverGabarito(b),
       inserir: () => inserirArquivos(),
       exportar,
       ajuda,
@@ -3615,6 +4022,6 @@ const Quadros = (() => {
     },
     areaGlobal: null,
     /** Só para inspeção nos testes automatizados. */
-    _teste: { pdfWeb: (arquivos) => importarArquivosWeb(arquivos, null), els: () => (ed ? ed.doc.els : []), cam: () => ed && ed.cam, paginas: () => ed && numPaginas(ed.doc.els, ed.doc.paginas), importar: (c, pos) => importarCaminhos(c, pos) },
+    _teste: { gabarito: (arq) => adicionarPdfGabarito(arq), gabaritos: () => ed && ed.doc.gabaritos,  pdfWeb: (arquivos) => importarArquivosWeb(arquivos, null), els: () => (ed ? ed.doc.els : []), cam: () => ed && ed.cam, paginas: () => ed && numPaginas(ed.doc.els, ed.doc.paginas), importar: (c, pos) => importarCaminhos(c, pos) },
   };
 })();
