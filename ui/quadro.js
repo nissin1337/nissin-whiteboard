@@ -975,13 +975,21 @@ const Quadros = (() => {
       for (const o of ed.grupoPassando.slice(1)) contornoTela(ctx, caixa(o), "rgba(59,130,246,.45)", true);
       contornoTela(ctx, caixaDe(ed.grupoPassando), "rgba(59,130,246,.8)", true);
     }
-    if (g && g.tipo === "laco") {
-      const a = naTela(g.x0, g.y0), b = naTela(g.x1, g.y1);
+    if (g && g.tipo === "laco" && g.pts.length >= 4) {
+      // Laço à mão livre (como no Scrivano): a linha que você desenha, fechada até o começo.
+      ctx.beginPath();
+      for (let i = 0; i < g.pts.length; i += 2) {
+        const a = naTela(g.pts[i], g.pts[i + 1]);
+        if (i) ctx.lineTo(a.x, a.y); else ctx.moveTo(a.x, a.y);
+      }
+      ctx.closePath();
       ctx.fillStyle = "rgba(59,130,246,.08)";
-      ctx.strokeStyle = "rgba(59,130,246,.8)";
-      ctx.lineWidth = 1;
-      ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-      ctx.strokeRect(Math.min(a.x, b.x) + 0.5, Math.min(a.y, b.y) + 0.5, Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+      ctx.fill();
+      ctx.strokeStyle = "rgba(59,130,246,.85)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
     if (ed.passando && ferramentaAtiva() === "conector" && !g) contornoTela(ctx, caixa(ed.passando), "rgba(59,130,246,.7)", false);
 
@@ -1983,7 +1991,7 @@ const Quadros = (() => {
           if (!e.shiftKey) ed.sel = new Set();
           // Em cima de um PDF travado: arrastar seleciona o que está escrito por cima;
           // um clique simples seleciona a página (para destravar).
-          ed.g = { tipo: "laco", x0: p.x, y0: p.y, x1: p.x, y1: p.y, base: new Set(ed.sel), travado: el };
+          ed.g = { tipo: "laco", x0: p.x, y0: p.y, x1: p.x, y1: p.y, pts: [p.x, p.y], base: new Set(ed.sel), travado: el };
         }
         atualizarContexto();
       }
@@ -2199,9 +2207,12 @@ const Quadros = (() => {
         const p = mundo(s.x, s.y);
         g.x1 = p.x;
         g.y1 = p.y;
-        const r = { x: Math.min(g.x0, g.x1), y: Math.min(g.y0, g.y1), w: Math.abs(g.x1 - g.x0), h: Math.abs(g.y1 - g.y0) };
-        ed.sel = new Set(g.base);
-        for (const el of ed.doc.els) if (!el.trav && cruzam(caixa(el), r)) ed.sel.add(el.id);
+        const n = g.pts.length;
+        if (Math.hypot(p.x - g.pts[n - 2], p.y - g.pts[n - 1]) * ed.cam.z >= 3) {
+          g.pts.push(p.x, p.y);
+          g.longe = Math.max(g.longe || 0, Math.hypot(p.x - g.x0, p.y - g.y0) * ed.cam.z);
+          if ((n / 2) % 4 === 0) selecionarNoLaco(g);
+        }
         pedirSobre();
         break;
       }
@@ -2276,7 +2287,8 @@ const Quadros = (() => {
         }
         break;
       case "laco": {
-        const curto = Math.hypot(g.x1 - g.x0, g.y1 - g.y0) * ed.cam.z < 4;
+        const curto = (g.longe || 0) < 4;
+        if (!curto) selecionarNoLaco(g);
         if (curto && g.travado) ed.sel = new Set([g.travado.id]);
         atualizarContexto();
         break;
@@ -2284,6 +2296,54 @@ const Quadros = (() => {
     }
     pedirSobre();
     posicionarContexto();
+  }
+
+  /** Ponto dentro do polígono (pts = [x, y, x, y, ...], fechado do último ao primeiro). */
+  function dentroDoLaco(pts, x, y) {
+    let dentro = false;
+    for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+      const xi = pts[i], yi = pts[i + 1], xj = pts[j], yj = pts[j + 1];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) dentro = !dentro;
+    }
+    return dentro;
+  }
+
+  /** Pontos de amostra de um elemento, para ver se ele está dentro do laço. */
+  function amostrasDe(el) {
+    const out = [];
+    if (el.t === "traco") {
+      const n = el.pts.length / 3, passo = Math.max(1, Math.floor(n / 40));
+      for (let i = 0; i < n; i += passo) out.push(el.pts[i * 3], el.pts[i * 3 + 1]);
+    } else if (el.t === "forma") {
+      for (const pt of partesDe(el)) {
+        const n = pt.pts.length / 2, passo = Math.max(1, Math.floor(n / 40));
+        for (let i = 0; i < n; i += passo) out.push(pt.pts[i * 2], pt.pts[i * 2 + 1]);
+      }
+    }
+    if (!out.length) {
+      const b = caixa(el);
+      out.push(b.x + b.w / 2, b.y + b.h / 2, b.x, b.y, b.x + b.w, b.y, b.x, b.y + b.h, b.x + b.w, b.y + b.h);
+    }
+    return out;
+  }
+
+  /** Seleciona o que está (quase todo) dentro do laço. */
+  function selecionarNoLaco(g) {
+    if (g.pts.length < 6) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < g.pts.length; i += 2) {
+      x0 = Math.min(x0, g.pts[i]); x1 = Math.max(x1, g.pts[i]);
+      y0 = Math.min(y0, g.pts[i + 1]); y1 = Math.max(y1, g.pts[i + 1]);
+    }
+    const r = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    ed.sel = new Set(g.base);
+    for (const el of ed.doc.els) {
+      if (el.trav || !cruzam(caixa(el), r)) continue;
+      const a = amostrasDe(el);
+      let dentro = 0;
+      for (let i = 0; i < a.length; i += 2) if (dentroDoLaco(g.pts, a[i], a[i + 1])) dentro++;
+      if (dentro / (a.length / 2) >= 0.6) ed.sel.add(el.id);
+    }
   }
 
   function cancelarGesto() {
@@ -2401,7 +2461,81 @@ const Quadros = (() => {
     return { ...forma, pts };
   }
 
+  // ------------------------------------------------------- rabisco apaga
+  /** O traço é um rabisco de apagar (zigue-zague de vai e volta, como riscar com força)? */
+  function ehRabisco(xy, z) {
+    const n = xy.length / 2;
+    if (n < 12) return false;
+    let comp = 0;
+    for (let i = 2; i < xy.length; i += 2) comp += Math.hypot(xy[i] - xy[i - 2], xy[i + 1] - xy[i - 1]);
+    let melhor = 0;
+    // Conta as idas e voltas na direção em que o vai e vem é mais forte (testa vários ângulos).
+    for (let k = 0; k < 12; k++) {
+      const a = (k * Math.PI) / 12, c = Math.cos(a), s = Math.sin(a);
+      let min = Infinity, max = -Infinity;
+      const u = [];
+      for (let i = 0; i < n; i++) { const v = xy[i * 2] * c + xy[i * 2 + 1] * s; u.push(v); if (v < min) min = v; if (v > max) max = v; }
+      const ext = max - min;
+      if (ext * z < 20) continue;
+      const h = ext * 0.3;
+      let dir = 0, alto = u[0], baixo = u[0], voltas = 0;
+      for (const v of u) {
+        if (dir >= 0) alto = Math.max(alto, v);
+        if (dir <= 0) baixo = Math.min(baixo, v);
+        if (dir >= 0 && v < alto - h) { if (dir > 0) voltas++; dir = -1; baixo = v; }
+        else if (dir <= 0 && v > baixo + h) { if (dir < 0) voltas++; dir = 1; alto = v; }
+      }
+      if (voltas >= 4 && comp >= ext * 4) melhor = Math.max(melhor, voltas);
+    }
+    return melhor >= 4;
+  }
+
+  /** Rabisco por cima de algo: apaga o que ele cobre (traços e formas) e não fica no quadro. */
+  function apagarComRabisco(g) {
+    const xy = xyDe(g.pts);
+    if (!ehRabisco(xy, ed.cam.z)) return false;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < xy.length; i += 2) {
+      x0 = Math.min(x0, xy[i]); x1 = Math.max(x1, xy[i]);
+      y0 = Math.min(y0, xy[i + 1]); y1 = Math.max(y1, xy[i + 1]);
+    }
+    const m = g.larg / 2 + 4 / ed.cam.z;
+    const zona = { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
+    const tol = g.larg / 2 + 3 / ed.cam.z;
+    // Pontos ao longo de todo o rabisco (um traço rápido tem pontos espaçados e pularia linhas finas).
+    const denso = [];
+    for (let i = 0; i < xy.length; i += 2) {
+      if (i) {
+        const ax = xy[i - 2], ay = xy[i - 1], d = Math.hypot(xy[i] - ax, xy[i + 1] - ay);
+        const k = Math.ceil(d / tol);
+        for (let j = 1; j < k; j++) denso.push(ax + ((xy[i] - ax) * j) / k, ay + ((xy[i + 1] - ay) * j) / k);
+      }
+      denso.push(xy[i], xy[i + 1]);
+    }
+    const alvos = new Set();
+    for (const el of ed.doc.els) {
+      if (el.trav || !(el.t === "traco" || el.t === "forma")) continue;
+      const b = caixa(el);
+      if (!cruzam(b, zona)) continue;
+      // Precisa estar quase todo dentro da área riscada...
+      const iw = Math.min(b.x + b.w, zona.x + zona.w) - Math.max(b.x, zona.x);
+      const ih = Math.min(b.y + b.h, zona.y + zona.h) - Math.max(b.y, zona.y);
+      const dentro = (Math.max(0, iw) * Math.max(0, ih)) / Math.max(1e-6, Math.max(b.w, 1) * Math.max(b.h, 1));
+      if (dentro < 0.5) continue;
+      // ...e o rabisco tem que passar por cima dele.
+      let toca = false;
+      for (let i = 0; i < denso.length && !toca; i += 2) toca = acerta(el, denso[i], denso[i + 1], tol, true);
+      if (toca) alvos.add(el.id);
+    }
+    if (!alvos.size) return false; // rabisco no vazio: fica como desenho
+    aplicar(ed.doc.els.filter((e) => !alvos.has(e.id) && !(e.t === "conector" && (alvos.has(e.de) || alvos.has(e.para)))));
+    const desfaz = ANDROID ? "o botão desfazer volta" : "Ctrl+Z desfaz";
+    avisar(`Rabisco apagou ${alvos.size === 1 ? "1 traço" : alvos.size + " traços"} (${desfaz})`);
+    return true;
+  }
+
   function concluirTraco(g) {
+    if (!g.forma && !g.marca && apagarComRabisco(g)) return;
     let el;
     let forma = g.forma;
     if (!forma && !g.marca && pref.reconhecer === "soltar") forma = F.reconhecer(xyDe(g.pts), 14 / ed.cam.z);
