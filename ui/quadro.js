@@ -29,6 +29,10 @@ const Quadros = (() => {
     cenas: '<path d="M6 3h12v18l-6-4-6 4z"/>',
     fundo: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
     ajuda: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17v.01"/>',
+    lupa: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    caderno: '<path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2z"/><path d="M5 17a2 2 0 0 1 2-2h12M9 7h6M9 10h4"/>',
+    grafico: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    simulado: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
     gabarito: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
     travar: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     destravar: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
@@ -46,6 +50,17 @@ const Quadros = (() => {
     barras: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M8 15h13"/>',
     regular: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><path d="M12 8v8M8.5 10l7 4M8.5 14l7-4" stroke-dasharray="1.5 2"/>',
     fundoPreto: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>',
+    relogio: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/>',
+    pausa: '<path d="M9 5v14M15 5v14"/>',
+    tocar: '<path d="M7 4.5v15l12-7.5z"/>',
+    olho: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20 20 4"/>',
+    marcador: '<path d="M6 3h12v18l-6-4-6 4z"/><path d="M12 7v5M9.5 9.5h5"/>',
+    ir: '<path d="M5 12h12M13 7l5 5-5 5"/>',
+    fechar: '<path d="M6 6l12 12M18 6 6 18"/>',
+    pagAnt: '<path d="m6 15 6-6 6 6"/>',
+    pagProx: '<path d="m6 9 6 6 6-6"/>',
+    apresentar: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8M10 8.5v4l3.5-2z"/>',
+    sincronizar: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/>',
     vazio: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21l4-4 4 4M7 10l3 3 3-2 4 3"/>',
   };
   const svg = (nome, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${extra}>${IC[nome] || ""}</svg>`;
@@ -698,14 +713,16 @@ const Quadros = (() => {
     return { topo: limitar(topo, 0, H - alto), alto };
   }
 
-  function atualizarRolagem() {
+  function atualizarRolagem(forcar) {
     const r = ed.raiz.querySelector("[data-rolagem]");
     if (!r) return;
     const trilho = r.querySelector(".qd-rol-trilho"), H = trilho.clientHeight;
     if (!H) return;
     const f = faixaRolagem();
     // Marcas entre as páginas (só refaz quando o número de páginas ou a altura mudam).
-    const chave = `${f.n}|${H}|${Math.round(f.y0)}`;
+    const marc = ed.doc.marcadores || [];
+    const chave = `${f.n}|${H}|${Math.round(f.y0)}|${marc.join(",")}`;
+    if (forcar) r.dataset.chave = "";
     if (r.dataset.chave !== chave) {
       r.dataset.chave = chave;
       const marcas = r.querySelector(".qd-rol-marcas");
@@ -715,6 +732,11 @@ const Quadros = (() => {
           const y = ((i * PAG_PASSO - PAG_VAO / 2 - f.y0) / f.total) * H;
           html += `<i style="top:${y.toFixed(1)}px"></i>`;
         }
+      }
+      for (const p of marc) {
+        if (p >= f.n) continue;
+        const y = ((p * PAG_PASSO + PAG_H / 2 - f.y0) / f.total) * H;
+        html += `<b class="qd-rol-marcador" style="top:${y.toFixed(1)}px" title="Página ${p + 1} marcada"></b>`;
       }
       marcas.innerHTML = html;
     }
@@ -789,6 +811,7 @@ const Quadros = (() => {
   function adicionarPagina() {
     const n = numPaginas(ed.doc.els, ed.doc.paginas), p = paginaAtual();
     const novos = ed.doc.els.map((el) => (paginaDe(el) > p ? moverEl(el, 0, PAG_PASSO) : el));
+    deslocarModelos(p, 1);
     aplicar(novos, n + 1);
     irParaPagina(p + 1);
     avisar(`Página ${p + 2} adicionada`);
@@ -807,6 +830,7 @@ const Quadros = (() => {
       if (pg === p) continue;
       novos.push(pg > p ? moverEl(el, 0, -PAG_PASSO) : el);
     }
+    if (n > 1) deslocarModelos(p, -1);
     aplicar(novos, Math.max(1, n - 1));
     irParaPagina(Math.min(p, Math.max(1, n - 1) - 1));
     const desfaz = ANDROID ? "o botão desfazer volta" : "Ctrl+Z desfaz";
@@ -826,11 +850,14 @@ const Quadros = (() => {
       ctx.fillRect(x + 2, y + 3, pw, ph);
       ctx.fillStyle = corFundo(fundo.tema);
       ctx.fillRect(x, y, pw, ph);
+      const modelo = (fundo.modelos && fundo.modelos[i]) || "";
+      const padrao = modelo === "cornell" ? "pautado" : modelo === "mapa" ? "liso" : modelo || fundo.padrao;
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, y, pw, ph);
       ctx.clip();
-      desenharPadrao(ctx, w, h, cam, fundo);
+      desenharPadrao(ctx, w, h, cam, padrao === fundo.padrao ? fundo : { ...fundo, padrao });
+      if (modelo === "cornell" || modelo === "mapa") desenharExtrasModelo(ctx, modelo, x, y, pw, ph, z, escuroF);
       ctx.restore();
       ctx.strokeStyle = escuroF ? "rgba(148,170,205,.14)" : "rgba(30,50,90,.12)";
       ctx.lineWidth = 1;
@@ -918,6 +945,16 @@ const Quadros = (() => {
       if (alvo) contornoTela(ctx, alvo, "#3b82f6", false);
     }
 
+    // "Ir à questão": faixa amarela no começo da questão, por um instante.
+    if (ed.destaque) {
+      if (performance.now() > ed.destaque.ate) ed.destaque = null;
+      else {
+        noMundo();
+        ctx.fillStyle = "rgba(250, 204, 21, 0.35)";
+        ctx.fillRect(ed.destaque.x, ed.destaque.y - 6 / z, ed.destaque.w, 34 / z);
+      }
+    }
+
     // Seleção
     naTelaCtx();
     const sel = selecionados();
@@ -975,11 +1012,13 @@ const Quadros = (() => {
       for (const o of ed.grupoPassando.slice(1)) contornoTela(ctx, caixa(o), "rgba(59,130,246,.45)", true);
       contornoTela(ctx, caixaDe(ed.grupoPassando), "rgba(59,130,246,.8)", true);
     }
-    if (g && g.tipo === "laco" && g.pts.length >= 4) {
+    const ptsLaco = g && g.tipo === "laco" ? g.pts : !g && ed.trecho ? ed.trecho.pts : null;
+    if (ptsLaco && ptsLaco.length >= 4) {
       // Laço à mão livre (como no Scrivano): a linha que você desenha, fechada até o começo.
+      naTelaCtx();
       ctx.beginPath();
-      for (let i = 0; i < g.pts.length; i += 2) {
-        const a = naTela(g.pts[i], g.pts[i + 1]);
+      for (let i = 0; i < ptsLaco.length; i += 2) {
+        const a = naTela(ptsLaco[i], ptsLaco[i + 1]);
         if (i) ctx.lineTo(a.x, a.y); else ctx.moveTo(a.x, a.y);
       }
       ctx.closePath();
@@ -1293,6 +1332,148 @@ const Quadros = (() => {
     return canvas;
   }
 
+  /** Espera as imagens (páginas de PDF) dos elementos carregarem: as que estão longe da tela ainda não foram pedidas. */
+  async function carregarImagens(els) {
+    const pendentes = els.filter((el) => el.t === "imagem").map((el) => imagem(el.arq)).filter((img) => !(img.complete && img.naturalWidth));
+    await Promise.all(pendentes.map((img) => (img.decode ? img.decode().catch(() => {}) : null)));
+  }
+
+  /** PDF simples: uma imagem JPEG por página A4 (o que está no quadro, com as anotações). */
+  function montarPdf(paginas) {
+    const enc = new TextEncoder();
+    const partes = [], offs = [];
+    let tam = 0;
+    const add = (x) => {
+      const b = typeof x === "string" ? enc.encode(x) : x;
+      partes.push(b);
+      tam += b.length;
+    };
+    const PW = 595.28, PH = 841.89;
+    add("%PDF-1.4\n");
+    offs[1] = tam;
+    add("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    offs[2] = tam;
+    add(`2 0 obj\n<< /Type /Pages /Kids [${paginas.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] /Count ${paginas.length} >>\nendobj\n`);
+    paginas.forEach((p, i) => {
+      const pg = 3 + i * 3, im = pg + 1, ct = pg + 2;
+      offs[pg] = tam;
+      add(`${pg} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /I${i} ${im} 0 R >> >> /Contents ${ct} 0 R >>\nendobj\n`);
+      offs[im] = tam;
+      add(`${im} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);
+      add(p.bytes);
+      add("\nendstream\nendobj\n");
+      const c = `q ${PW} 0 0 ${PH} 0 0 cm /I${i} Do Q`;
+      offs[ct] = tam;
+      add(`${ct} 0 obj\n<< /Length ${c.length} >>\nstream\n${c}\nendstream\nendobj\n`);
+    });
+    const total = 3 + paginas.length * 3, xref = tam;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+    for (let i = 1; i < total; i++) x += `${String(offs[i]).padStart(10, "0")} 00000 n \n`;
+    add(`${x}trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    const saida = new Uint8Array(tam);
+    let o = 0;
+    for (const b of partes) { saida.set(b, o); o += b.length; }
+    return saida;
+  }
+
+  /** Exportar como PDF: cada página A4 do quadro vira uma página do PDF. */
+  async function exportarPdf() {
+    if (!ed.doc.els.length) {
+      avisar("O quadro está vazio.");
+      return;
+    }
+    const e = ed;
+    try {
+      const pdf = await gerarPdf(e);
+      if (!pdf || ed !== e) return;
+      carregando("Salvando o PDF…");
+      const destino = await invoke("exportar_arquivo", { nome: e.nome, base64: gabBase64(pdf), ext: "pdf" });
+      if (destino) avisar(`PDF exportado: ${destino}`);
+    } catch (erro) {
+      avisar("Não foi possível exportar o PDF: " + (erro && erro.message ? erro.message : erro), true);
+    } finally {
+      carregando(null);
+    }
+  }
+
+  /** Os bytes do PDF do quadro (null se o quadro fechou no meio). */
+  async function gerarPdf(e) {
+    const n = numPaginas(e.doc.els, e.doc.paginas);
+    const z = ANDROID ? 1.5 : 2; // ~150–190 dpi
+    carregando("Gerando o PDF…");
+    await carregarImagens(e.doc.els);
+    const paginas = [];
+    for (let i = 0; i < n; i++) {
+      if (ed !== e) return null;
+      carregando(`Gerando o PDF… página ${i + 1} de ${n}`);
+      await new Promise((ok) => setTimeout(ok, 0));
+      const W = Math.round(PAG_W * z), H = Math.round(PAG_H * z);
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      const cam = { z, x: 0, y: i * PAG_PASSO };
+      desenharFundo(ctx, W, H, cam, e.doc.fundo, n);
+      ctx.setTransform(z, 0, 0, z, 0, -cam.y * z);
+      const v = { x: 0, y: cam.y, w: PAG_W, h: PAG_H };
+      for (const el of e.doc.els) if (cruzam(caixa(el), v)) desenharEl(ctx, el, z);
+      const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.9));
+      paginas.push({ bytes: new Uint8Array(await blob.arrayBuffer()), w: W, h: H });
+    }
+    return montarPdf(paginas);
+  }
+
+  function popoverExportar(botao) {
+    popover(botao, `
+      <h4>Exportar</h4>
+      <button class="qd-menu-item" data-exp="pdf">${svg("exportar")}<span>PDF (páginas A4, com as anotações)</span></button>
+      <button class="qd-menu-item" data-exp="png">${svg("inserir")}<span>Imagem PNG (o quadro inteiro)</span></button>`, (pop) => {
+      pop.classList.add("qd-pop-menu");
+      pop.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => {
+        fecharPopovers();
+        if (b.dataset.exp === "pdf") exportarPdf();
+        else exportar();
+      }));
+    });
+  }
+
+  // ======================================================================
+  // Modo apresentação: tela cheia, sem barras; só caneta, marca-texto, laser e mão.
+  // ======================================================================
+  function apresentar(ligar = !ed.raiz.classList.contains("apresentando")) {
+    if (!ed) return;
+    fecharPopovers();
+    ed.raiz.classList.toggle("apresentando", ligar);
+    document.body.classList.toggle("apresentando", ligar);
+    invoke("tela_cheia", { ativo: ligar }).catch(() => {});
+    let p = ed.raiz.querySelector(".qd-apres");
+    if (ligar && !p) {
+      const b = (id, nome) => `<button class="qd-icone" data-apres="${id}" title="${nome}">${svg(id === "sair" ? "fechar" : id)}</button>`;
+      p = document.createElement("div");
+      p.className = "qd-apres";
+      p.innerHTML = b("caneta", "Caneta") + b("marca", "Marca-texto") + b("laser", "Laser") + b("mao", "Mover a tela") +
+        `<span class="qd-sep"></span>` + b("desfazer", "Desfazer") + b("pagAnt", "Página anterior") + b("pagProx", "Próxima página") +
+        `<span class="qd-sep"></span>` + b("sair", "Sair da apresentação (Esc)");
+      ed.raiz.querySelector(".qd-area").appendChild(p);
+      p.querySelectorAll("[data-apres]").forEach((x) => (x.onclick = () => {
+        const a = x.dataset.apres;
+        if (a === "sair") apresentar(false);
+        else if (a === "desfazer") desfazer();
+        else if (a === "pagAnt" || a === "pagProx") irParaPagina(limitar(paginaAtual() + (a === "pagProx" ? 1 : -1), 0, numPaginas(ed.doc.els, ed.doc.paginas) - 1));
+        else escolherFerramenta(a);
+        marcarApres();
+      }));
+      if (!["caneta", "marca", "laser", "mao"].includes(ed.ferramenta)) escolherFerramenta("laser");
+    }
+    if (!ligar && p) p.remove();
+    marcarApres();
+    avisar(ligar ? (ANDROID ? "Apresentação: o × da barrinha sai" : "Apresentação: Esc sai · ← → trocam de página") : "Apresentação encerrada");
+  }
+  function marcarApres() {
+    const p = ed && ed.raiz.querySelector(".qd-apres");
+    if (p) p.querySelectorAll("[data-apres]").forEach((x) => x.classList.toggle("ativo", x.dataset.apres === ed.ferramenta));
+  }
+
   function gerarMiniatura(e) {
     try {
       if (!e.doc.els.length) return "";
@@ -1321,6 +1502,9 @@ const Quadros = (() => {
     }
     const b = caixaDe(ed.doc.els);
     const escala = Math.min(2, 8000 / Math.max(b.w, b.h));
+    carregando("Gerando a imagem…");
+    await carregarImagens(ed.doc.els);
+    carregando(null);
     let dados;
     try {
       dados = renderizar(ed, 0, 0, 40, escala).toDataURL("image/png").split(",")[1];
@@ -1347,6 +1531,7 @@ const Quadros = (() => {
   function escolherFerramenta(id) {
     if (!ed) return;
     terminarEdicao();
+    ed.trecho = null;
     // Saiu do laser: o que foi apontado some na hora.
     if (id !== "laser" && ed.laser.length) {
       ed.laser = [];
@@ -1584,14 +1769,24 @@ const Quadros = (() => {
   function atualizarContexto() {
     const barra = ed.raiz.querySelector(".qd-contexto");
     const sel = selecionados();
-    if (!sel.length || ed.editando || ed.ferramenta !== "selecionar") {
+    const trecho = !!ed.trecho;
+    if ((!sel.length && !trecho) || ed.editando || ed.ferramenta !== "selecionar") {
       barra.hidden = true;
       return;
     }
     const tipos = new Set(sel.map((e) => e.t));
     const comCor = sel.filter((e) => e.t !== "nota" && e.t !== "imagem" && !(e.t === "traco" && e.marca));
     const sep = '<span class="qd-sep"></span>';
-    let html = "";
+    let html = trecho ? `<button class="qd-chip" data-trecho="copiar" title="Copia o trecho (com o que está escrito por cima) como imagem: cole com Ctrl+V aqui, em outro quadro ou em outro app">${svg("duplicar")}<span>Copiar trecho</span></button>
+      <button class="qd-chip" data-trecho="imagem" title="Coloca uma cópia do trecho no quadro, como imagem solta">${svg("inserir")}<span>Virar imagem</span></button>` : "";
+    if (!sel.length) {
+      barra.innerHTML = html;
+      barra.hidden = false;
+      barra.querySelectorAll("[data-trecho]").forEach((b) => (b.onclick = () => copiarTrecho(b.dataset.trecho)));
+      posicionarContexto();
+      return;
+    }
+    if (html) html += sep;
     if (comCor.length) html += botoesCores(CORES, comCor[0].cor, "data-cor") + sep;
     if (sel.some((e) => e.t === "traco" && e.marca)) html += botoesCores(CORES_MARCA, sel.find((e) => e.marca).cor, "data-cor-marca") + sep;
     if (tipos.has("nota")) html += botoesCores(CORES_NOTA, sel.find((e) => e.t === "nota").cor, "data-cor-nota") + sep;
@@ -1649,6 +1844,7 @@ const Quadros = (() => {
     const rg = barra.querySelector("[data-regular]");
     if (rg) rg.onclick = () => mudar((e) => (podeRegularizar(e) ? { ...e, g: regularizar(e.g) } : e));
     barra.querySelector("[data-apagar]").onclick = apagarSelecao;
+    barra.querySelectorAll("[data-trecho]").forEach((b) => (b.onclick = () => copiarTrecho(b.dataset.trecho)));
     posicionarContexto();
   }
 
@@ -1656,8 +1852,8 @@ const Quadros = (() => {
     const barra = ed && ed.raiz.querySelector(".qd-contexto");
     if (!barra || barra.hidden) return;
     const sel = selecionados();
-    if (!sel.length) return;
-    const b = caixaDe(sel);
+    if (!sel.length && !ed.trecho) return;
+    const b = sel.length ? caixaDe(sel) : caixaDosPts(ed.trecho.pts);
     const a = naTela(b.x, b.y);
     const largura = barra.offsetWidth, altura = barra.offsetHeight;
     let x = a.x + (b.w * ed.cam.z) / 2 - largura / 2;
@@ -1674,6 +1870,69 @@ const Quadros = (() => {
   // ======================================================================
   // Ações sobre a seleção
   // ======================================================================
+  /** Caixa de um polígono [x, y, x, y, ...]. */
+  function caixaDosPts(pts) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) {
+      x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]);
+      y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]);
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  /** Desenha o que está dentro do laço (PDF + anotações) numa imagem recortada no formato do laço. */
+  function imagemDoTrecho(pts) {
+    const b = caixaDosPts(pts);
+    const z = Math.min(3, 3000 / Math.max(b.w, b.h, 1));
+    const W = Math.max(1, Math.ceil(b.w * z)), H = Math.max(1, Math.ceil(b.h * z));
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 2) {
+      const x = (pts[i] - b.x) * z, y = (pts[i + 1] - b.y) * z;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    ctx.clip();
+    desenharFundo(ctx, W, H, { z, x: b.x, y: b.y }, ed.doc.fundo, numPaginas(ed.doc.els, ed.doc.paginas));
+    ctx.setTransform(z, 0, 0, z, -b.x * z, -b.y * z);
+    for (const el of ed.doc.els) if (cruzam(caixa(el), b)) desenharEl(ctx, el, z);
+    return { canvas, b };
+  }
+
+  /** "Copiar trecho": área de transferência (imagem). "Virar imagem": uma cópia solta no quadro. */
+  async function copiarTrecho(modo) {
+    if (!ed || !ed.trecho) return;
+    const { canvas, b } = imagemDoTrecho(ed.trecho.pts);
+    if (modo === "copiar") {
+      try {
+        const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        Quadros.areaGlobal = null;
+        avisar(ANDROID ? "Trecho copiado como imagem." : "Trecho copiado. Cole com Ctrl+V (aqui, em outro quadro ou em outro app).");
+        return;
+      } catch (erro) {
+        console.warn("copiar trecho:", erro);
+        avisar("Não deu para usar a área de transferência; o trecho virou uma imagem no quadro.", true);
+      }
+    }
+    try {
+      const base64 = canvas.toDataURL("image/png").split(",")[1];
+      const arq = await invoke("salvar_imagem", { quadro: ed.id, base64, ext: "png" });
+      // Ao lado do trecho, um pouco abaixo (fica fácil de arrastar para onde quiser).
+      const el = { id: novoId(), t: "imagem", x: b.x + 24, y: b.y + b.h + 24, w: b.w, h: b.h, arq };
+      ed.trecho = null;
+      aplicar([...ed.doc.els, el]);
+      ed.sel = new Set([el.id]);
+      atualizarContexto();
+      pedirSobre();
+    } catch (erro) {
+      avisar(String(erro), true);
+    }
+  }
+
   function apagarSelecao() {
     if (!ed.sel.size) return;
     const fora = ed.sel;
@@ -1876,6 +2135,10 @@ const Quadros = (() => {
 
   function aoPressionar(e) {
     if (!ed || e.target !== ed.sobre) return;
+    if (ed.trecho) {
+      ed.trecho = null;
+      atualizarContexto();
+    }
     if (ed.editando) {
       terminarEdicao();
       if (ed.ferramenta === "texto") return;
@@ -1891,6 +2154,8 @@ const Quadros = (() => {
     // Toques: dois dedos = mover/zoom.
     if (e.pointerType === "touch") {
       ed.toques.set(e.pointerId, s);
+      if (ed.toques.size === 2) ed.toqueMulti = { t0: performance.now(), n: 2, ini: new Map(ed.toques), mexeu: false };
+      else if (ed.toques.size === 3 && ed.toqueMulti && !ed.toqueMulti.mexeu) { ed.toqueMulti.n = 3; ed.toqueMulti.ini.set(e.pointerId, s); }
       if (ed.toques.size === 2) {
         cancelarGesto();
         const [a, b] = [...ed.toques.values()];
@@ -1904,8 +2169,12 @@ const Quadros = (() => {
 
     let f = ferramentaAtiva();
     if (e.button === 1 || (e.pointerType === "mouse" && e.button === 2)) f = "mao";
-    // Ponta de borracha da caneta ou botão lateral pressionado.
-    if (e.pointerType === "pen" && (e.button === 5 || e.buttons & 32 || e.button === 2)) f = "borracha";
+    // Ponta de borracha da caneta: borracha. Botão lateral: o que estiver em Configurações.
+    if (e.pointerType === "pen" && (e.button === 5 || e.buttons & 32)) f = "borracha";
+    else if (e.pointerType === "pen" && (e.button === 2 || e.buttons & 2)) {
+      const acao = config.botaoCaneta || "borracha";
+      if (acao !== "nada") f = acao;
+    }
 
     switch (f) {
       case "mao":
@@ -2034,7 +2303,11 @@ const Quadros = (() => {
   function aoMover(e) {
     if (!ed) return;
     const s = posEvento(e);
-    if (e.pointerType === "touch" && ed.toques.has(e.pointerId)) ed.toques.set(e.pointerId, s);
+    if (e.pointerType === "touch" && ed.toques.has(e.pointerId)) {
+      ed.toques.set(e.pointerId, s);
+      const tm = ed.toqueMulti, o = tm && tm.ini.get(e.pointerId);
+      if (o && Math.hypot(s.x - o.x, s.y - o.y) > 14) tm.mexeu = true;
+    }
     // Durante um gesto, só vale o ponteiro que começou (o mouse mexendo enquanto
     // a caneta escreve não pode puxar o traço).
     if (ed.g && ed.g.tipo !== "pinca" && e.pointerId !== ed.idPonteiro) return;
@@ -2227,6 +2500,15 @@ const Quadros = (() => {
     if (!ed) return;
     if (e.pointerType === "touch") {
       ed.toques.delete(e.pointerId);
+      // Toque rápido com 2 dedos: desfaz. Com 3: refaz.
+      const tm = ed.toqueMulti;
+      if (tm && !ed.toques.size) {
+        ed.toqueMulti = null;
+        if (!tm.mexeu && performance.now() - tm.t0 < 350 && e.type !== "pointercancel") {
+          if (tm.n === 3) refazer();
+          else desfazer();
+        }
+      }
       if (ed.g && ed.g.tipo === "pinca") {
         if (ed.toques.size < 2) ed.g = null;
         return;
@@ -2293,6 +2575,10 @@ const Quadros = (() => {
       case "laco": {
         const curto = (g.longe || 0) < 4;
         if (!curto) selecionarNoLaco(g);
+        if (!curto && g.pts.length >= 6) {
+          const b = caixaDosPts(g.pts);
+          if (b.w * ed.cam.z > 12 && b.h * ed.cam.z > 12 && ed.doc.els.some((el) => el.pdf && cruzam(caixa(el), b))) ed.trecho = { pts: g.pts };
+        }
         if (curto && g.travado) ed.sel = new Set([g.travado.id]);
         atualizarContexto();
         break;
@@ -2812,6 +3098,7 @@ const Quadros = (() => {
         "+": () => zoomEm(1.25),
         "-": () => zoomEm(0.8),
         e: exportar,
+        f: () => { const b = ed.raiz.querySelector('[data-acao="buscar"]'); if (b) popoverBusca(b); },
       };
       if (acoes[kl]) {
         e.preventDefault();
@@ -2824,6 +3111,15 @@ const Quadros = (() => {
       e.preventDefault();
       alternarBarras();
       return;
+    }
+    if (ed.raiz.classList.contains("apresentando")) {
+      if (k === "Escape") { apresentar(false); return; }
+      const d = ["ArrowRight", "ArrowDown", "PageDown"].includes(k) ? 1 : ["ArrowLeft", "ArrowUp", "PageUp"].includes(k) ? -1 : 0;
+      if (d && !ed.sel.size) {
+        e.preventDefault();
+        irParaPagina(limitar(paginaAtual() + d, 0, numPaginas(ed.doc.els, ed.doc.paginas) - 1));
+        return;
+      }
     }
     if (k === "Escape") {
       if (ed.g) cancelarGesto();
@@ -3284,7 +3580,11 @@ const Quadros = (() => {
       }
       if (!bytes) return;
       const r = await gabLer(bytes);
-      if (!r.listas.length || !ed || ed.id !== id) return;
+      if (!ed || ed.id !== id) return;
+      ed.doc.textos = { ...(ed.doc.textos || {}), [item.nome]: r.textos || [] };
+      if (r.questoes && r.questoes.length) ed.doc.questoes = { ...(ed.doc.questoes || {}), [item.nome]: r.questoes };
+      agendarSalvar();
+      if (!r.listas.length) return;
       gabGuardar({ nome: item.nome, doQuadro: true, listas: r.listas });
       avisar(`Gabarito encontrado no PDF (${gabContar({ listas: r.listas })} respostas). Consulte pelo botão Gabarito.`);
       atualizarBotaoGabarito();
@@ -3410,6 +3710,634 @@ const Quadros = (() => {
     if (b) b.classList.toggle("tem", !!(ed.doc.gabaritos && ed.doc.gabaritos.length));
   }
 
+  // ---------------------------------------------------------------------
+  // Estudo com o gabarito: acertei/errei, cronômetro, "revisar" e páginas marcadas.
+  // Fica em ed.doc.estudo: { "<matéria>#<n>": { r: "c"|"e", t: segundos, rev: 1, nome, m } }.
+  // ---------------------------------------------------------------------
+  const gabEstudo = () => (ed.doc.estudo || (ed.doc.estudo = {}));
+  const gabChaveQ = (m, g, n) => `${m || gabSemExt(g.nome) + "|res"}#${Number(n)}`;
+
+  /** Liga/desliga um campo da questão (r, rev). Apaga a entrada que ficar vazia. */
+  function gabMarcar(k, campo, valor, extra) {
+    const est = gabEstudo();
+    const q = { ...(est[k] || {}), ...extra };
+    if (q[campo] === valor) {
+      delete q[campo];
+      if (campo === "r") { delete q.t; delete q.prox; delete q.nivel; delete q.d; }
+    } else q[campo] = valor;
+    if (q.r || q.rev) est[k] = q;
+    else delete est[k];
+    agendarSalvar();
+    return est[k] || null;
+  }
+
+  // Cronômetro da lista: cada acertei/errei guarda o tempo desde a marca anterior.
+  let cron = null; // { ini, acum, rodando, ultima }
+  let cronTimer = 0;
+  const cronAgora = () => (!cron ? 0 : cron.acum + (cron.rodando ? Date.now() - cron.ini : 0));
+  function cronAlternar() {
+    if (!cron) cron = { acum: 0, ini: Date.now(), rodando: true, ultima: 0 };
+    else if (cron.rodando) { cron.acum += Date.now() - cron.ini; cron.rodando = false; }
+    else { cron.ini = Date.now(); cron.rodando = true; }
+    cronDesenhar();
+  }
+  function cronParar() {
+    cron = null;
+    cronDesenhar();
+  }
+  /** Segundos gastos na questão que acabou de ser marcada (null sem cronômetro). */
+  function cronDaQuestao() {
+    if (!cron) return null;
+    const t = cronAgora(), d = t - cron.ultima;
+    cron.ultima = t;
+    return Math.round(d / 1000);
+  }
+  const fmtTempo = (s) => {
+    s = Math.max(0, Math.round(s));
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+  };
+  function cronDesenhar() {
+    let c = ed && ed.raiz.querySelector(".qd-cron");
+    if (!ed || !cron) {
+      if (c) c.remove();
+      clearInterval(cronTimer);
+      cronTimer = 0;
+      return;
+    }
+    if (!c) {
+      c = document.createElement("div");
+      c.className = "qd-cron";
+      c.innerHTML = `${svg("relogio")}<span data-cron-tempo></span><small data-cron-q></small>
+        <button class="qd-icone" data-cron-pausa title="Pausar / continuar"></button>
+        <button class="qd-icone" data-cron-fim title="Parar o cronômetro">×</button>`;
+      ed.raiz.querySelector(".qd-area").appendChild(c);
+      c.querySelector("[data-cron-pausa]").onclick = cronAlternar;
+      c.querySelector("[data-cron-fim]").onclick = cronParar;
+    }
+    const t = cronAgora();
+    c.querySelector("[data-cron-tempo]").textContent = fmtTempo(t / 1000);
+    c.querySelector("[data-cron-q]").textContent = `questão ${fmtTempo((t - cron.ultima) / 1000)}`;
+    c.querySelector("[data-cron-pausa]").innerHTML = svg(cron.rodando ? "pausa" : "tocar");
+    c.classList.toggle("pausado", !cron.rodando);
+    if (!cronTimer) cronTimer = setInterval(cronDesenhar, 500);
+  }
+
+  /** Páginas do quadro marcadas para revisar (aparecem na barra de rolagem). */
+  const gabMarcadores = () => ed.doc.marcadores || [];
+  function alternarMarcador(pag) {
+    const m = gabMarcadores();
+    ed.doc.marcadores = m.includes(pag) ? m.filter((p) => p !== pag) : [...m, pag].sort((a, b) => a - b);
+    agendarSalvar();
+    atualizarRolagem(true);
+  }
+
+  /** Onde as questões começam nos PDFs do quadro (para "Ir à questão"). Os quadros antigos não têm:
+   *  procura o PDF no computador pelo nome e lê. */
+  const gabTentados = new Set(); // PDFs que não foram achados no computador (não procura de novo)
+  async function gabGarantirQuestoes(comTexto) {
+    const qs = ed.doc.questoes || {}, tx = ed.doc.textos || {};
+    const nomes = [...new Set(ed.doc.els.filter((e) => e.pdf).map((e) => e.pdf))]
+      .filter((n) => (!qs[n] || (comTexto && !tx[n])) && !gabTentados.has(ed.id + "|" + n));
+    if (!nomes.length || !window.__TAURI__) return;
+    const id = ed.id;
+    carregando(comTexto ? "Lendo o texto dos PDFs…" : "Procurando as questões no PDF…");
+    try {
+      for (const nome of nomes) {
+        let caminho = null;
+        try { caminho = await invoke("achar_pdf", { nome, pastas: gabPastas() }); } catch { caminho = null; }
+        if (!caminho) { gabTentados.add(id + "|" + nome); continue; }
+        const r = await gabLer(new Uint8Array(await invoke("ler_pdf", { caminho })));
+        if (!ed || ed.id !== id) return;
+        ed.doc.questoes = { ...(ed.doc.questoes || {}), [nome]: r.questoes || [] };
+        ed.doc.textos = { ...(ed.doc.textos || {}), [nome]: r.textos || [] };
+        agendarSalvar();
+      }
+    } catch (erro) {
+      console.warn("questões:", erro);
+    } finally {
+      carregando(null);
+    }
+  }
+
+  /** Leva a tela até o começo da questão n no PDF do quadro. prim: a resposta (lista) escolhida. */
+  async function gabIrQuestao(n, prim) {
+    await gabGarantirQuestoes();
+    if (!ed) return false;
+    const loc = gabLocalQuestao(n, prim);
+    if (!loc) return false;
+    mostrarNoQuadro(loc.el, loc.y);
+    return true;
+  }
+
+  // ---------------------------------------------------------------------
+  // Revisão espaçada: errou → volta amanhã; acertando na revisão → 3 dias, 7 dias, e sai.
+  // ---------------------------------------------------------------------
+  const INTERVALOS = [1, 3, 7];
+  const dataLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const hoje = () => dataLocal(new Date());
+  const somaDias = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return dataLocal(d); };
+  const vencida = (q) => !!(q && q.prox && q.prox <= hoje());
+
+  /** Acertei/errei de verdade (não o desmarcar): guarda o dia e agenda a revisão. */
+  function gabRegistrar(k, r, extra) {
+    const est = gabEstudo();
+    const q = { ...(est[k] || {}), ...extra, r, d: hoje() };
+    if (r === "e") {
+      q.nivel = 0;
+      q.prox = somaDias(INTERVALOS[0]);
+      q.erros = (q.erros || 0) + 1;
+    } else if (q.prox) {
+      q.nivel = (q.nivel || 0) + 1;
+      if (q.nivel >= INTERVALOS.length) { delete q.prox; delete q.nivel; }
+      else q.prox = somaDias(INTERVALOS[q.nivel]);
+    }
+    est[k] = q;
+    agendarSalvar();
+    return q;
+  }
+
+  /** A lista {g, s} de uma chave "arquivo|página|título" (a mesma do painel). */
+  function gabAcharLista(m) {
+    for (const g of gabs0()) for (const s of g.listas || []) if (`${g.nome}|${s.pag}|${s.titulo}` === m) return { g, s };
+    return null;
+  }
+  /** Resposta da questão n (da lista, ou a letra marcada na resolução). */
+  function gabResposta(n, prim) {
+    if (prim && prim.s) return prim.s.respostas[String(Number(n))] || "";
+    for (const g of gabs0()) if (g.resolucoes && g.resolucoes[String(Number(n))]) return g.resolucoes[String(Number(n))].letra || "";
+    return "";
+  }
+
+  // ---------------------------------------------------------------------
+  // Onde a questão está no quadro (para ir até ela e para o caderno de erros)
+  // ---------------------------------------------------------------------
+  /** Começo (e fim) da questão n nos PDFs do quadro: { el, y, y2, x, w }. */
+  function gabLocalQuestao(n, prim) {
+    const qs = ed.doc.questoes || {};
+    const nomes = [...new Set(ed.doc.els.filter((e) => e.pdf).map((e) => e.pdf))];
+    const daLista = prim && prim.g && prim.g.doQuadro ? nomes.find((x) => gabSemExt(x) === gabSemExt(prim.g.nome)) : null;
+    const ordem = daLista ? [daLista, ...nomes.filter((x) => x !== daLista)] : nomes;
+    for (const nome of ordem) {
+      const todas = qs[nome] || [];
+      let cand = todas.filter((q) => q[0] === Number(n));
+      if (nome === daLista && prim.s) {
+        // A questão vem antes do gabarito da sua matéria e depois do gabarito da matéria anterior.
+        const antes = prim.g.listas.map((s) => s.pag).filter((p) => p < prim.s.pag);
+        const ini = antes.length ? Math.max(...antes) : 0;
+        const dentro = cand.filter((q) => q[1] > ini && q[1] <= prim.s.pag);
+        const antesDoGab = dentro.filter((q) => q[1] < prim.s.pag);
+        cand = antesDoGab.length ? antesDoGab : dentro.length ? dentro : cand;
+      }
+      for (const q of cand) {
+        const el = ed.doc.els.find((e) => e.pdf === nome && e.pag === q[1]);
+        if (!el) continue;
+        const col = q[3] || 0;
+        const duasColunas = todas.some((o) => o[1] === q[1] && o[3] === 1);
+        // Fim: a próxima questão na mesma coluna desta página; senão, o pé da página.
+        const i = todas.indexOf(q);
+        const prox = todas.slice(i + 1).find((o) => o[1] === q[1] && (o[3] || 0) === col && o[2] > q[2]);
+        const f2 = prox ? prox[2] : 0.96;
+        const x = duasColunas && col === 1 ? el.x + el.w / 2 : el.x;
+        const w = duasColunas ? el.w / 2 : el.w;
+        return { el, y: el.y + q[2] * el.h, y2: el.y + f2 * el.h, x, w };
+      }
+    }
+    return null;
+  }
+
+  /** Leva a tela até o ponto y (com x dentro de el) e pisca uma faixa amarela. */
+  function mostrarNoQuadro(el, y, margem = 50) {
+    ed.cam.y = y - margem / ed.cam.z;
+    const vw = ed.w / ed.cam.z;
+    if (el.x < ed.cam.x || el.x + el.w > ed.cam.x + vw) ed.cam.x = el.w <= vw ? el.x + el.w / 2 - vw / 2 : el.x - 20 / ed.cam.z;
+    ed.destaque = { x: el.x, y, w: el.w, ate: performance.now() + 1600 };
+    camMudou();
+    setTimeout(() => ed && pedirSobre(), 1650);
+  }
+
+  // ---------------------------------------------------------------------
+  // Caderno de erros: a questão errada vai (como imagem) para o quadro "Caderno de erros"
+  // ---------------------------------------------------------------------
+  const NOME_CADERNO = "Caderno de erros";
+  async function gabParaCaderno(n, prim, nomeLista) {
+    try {
+      await gabGarantirQuestoes();
+      if (!ed) return;
+      const loc = gabLocalQuestao(n, prim);
+      if (!loc) { avisar(`Não achei a questão ${n} no PDF para mandar ao caderno de erros.`, true); return; }
+      const y0 = loc.y - 6, y1 = Math.max(loc.y2, loc.y + 60);
+      const r = { x: loc.x, y: y0, w: loc.w, h: y1 - y0 };
+      await carregarImagens(ed.doc.els.filter((el) => cruzam(caixa(el), r)));
+      const { canvas } = imagemDoTrecho([r.x, r.y, r.x + r.w, r.y, r.x + r.w, r.y + r.h, r.x, r.y + r.h]);
+      const lista = await invoke("listar_quadros");
+      const cad = lista.find((q) => q.nome === NOME_CADERNO);
+      const id = cad ? cad.id : await invoke("criar_quadro", { nome: NOME_CADERNO });
+      if (ed && ed.id === id) { avisar("Isso já é o caderno de erros.", true); return; }
+      const q = await invoke("abrir_quadro", { id });
+      let doc = {};
+      try { doc = q && q.dados ? JSON.parse(q.dados) : {}; } catch { doc = {}; }
+      doc.els = Array.isArray(doc.els) ? doc.els : [];
+      const arq = await invoke("salvar_imagem", { quadro: id, base64: canvas.toDataURL("image/png").split(",")[1], ext: "png" });
+      let y = 40;
+      for (const el of doc.els) { const b = caixa(el); y = Math.max(y, b.y + b.h + 36); }
+      const w = Math.min(PAG_W - 80, r.w), h = r.h * (w / r.w);
+      const pg = Math.floor(y / PAG_PASSO);
+      if (y + 44 + h > pg * PAG_PASSO + PAG_H - 30) y = (pg + 1) * PAG_PASSO + 40;
+      const resposta = gabResposta(n, prim);
+      const origem = ed ? ` · ${ed.nome}` : "";
+      doc.els.push(
+        { id: novoId(), t: "texto", x: 40, y, txt: `${nomeLista || "Questão"} · questão ${n}${resposta ? ` · resposta: ${resposta}` : ""}${origem} · ${hoje().split("-").reverse().join("/")}`, cor: "auto", tam: 18 },
+        { id: novoId(), t: "imagem", x: 40, y: y + 40, w, h, arq },
+      );
+      doc.paginas = Math.max(doc.paginas || 1, Math.floor((y + 40 + h) / PAG_PASSO) + 1);
+      const texto = doc.els.filter((e) => e.txt).map((e) => e.txt).join(" · ").slice(0, 20000);
+      await invoke("salvar_quadro", { id, dados: JSON.stringify(doc), miniatura: "", texto, editado: true });
+      avisar(`Questão ${n} foi para o ${NOME_CADERNO}.`);
+    } catch (erro) {
+      avisar("Não foi possível mandar ao caderno de erros: " + (erro && erro.message ? erro.message : erro), true);
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Sessão: refazer as erradas / simulado (barra flutuante: dá para escrever no quadro)
+  // ---------------------------------------------------------------------
+  let sessao = null; // { tipo, nome, itens: [{ n, m, prim, nome }], i, res: [], fim, mostrou, timer }
+  const LETRA = /^\s*([A-Ea-e])\s*$/;
+
+  function iniciarSessao(tipo, nome, itens, minutos) {
+    if (!itens.length) { avisar("Nenhuma questão para isso.", true); return; }
+    fecharPopovers();
+    sessao = { tipo, nome, itens, i: 0, res: [], fim: minutos ? Date.now() + minutos * 60000 : 0, mostrou: false };
+    if (!cron) cronAlternar();
+    else if (cron.ultima !== undefined) cron.ultima = cronAgora();
+    clearInterval(sessaoTimer);
+    sessaoTimer = setInterval(() => {
+      if (!sessao || !ed) return;
+      if (sessao.fim && Date.now() >= sessao.fim) { avisar("Acabou o tempo do simulado."); terminarSessao(); return; }
+      const t = ed.raiz.querySelector("[data-ses-tempo]");
+      if (t && sessao.fim) t.textContent = fmtTempo((sessao.fim - Date.now()) / 1000);
+    }, 500);
+    irItemSessao();
+  }
+  let sessaoTimer = 0;
+
+  function irItemSessao() {
+    if (!sessao || !ed) return;
+    sessao.mostrou = false;
+    const it = sessao.itens[sessao.i];
+    gabIrQuestaoSilencioso(it.n, it.prim);
+    desenharSessao();
+  }
+  async function gabIrQuestaoSilencioso(n, prim) {
+    await gabGarantirQuestoes();
+    if (!ed) return;
+    const loc = gabLocalQuestao(n, prim);
+    if (loc) mostrarNoQuadro(loc.el, loc.y, 150); // abaixo da barra da sessão
+  }
+
+  function desenharSessao(retorno) {
+    let b = ed && ed.raiz.querySelector(".qd-sessao");
+    if (!ed || !sessao) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement("div");
+      b.className = "qd-sessao";
+      ed.raiz.querySelector(".qd-area").appendChild(b);
+    }
+    const it = sessao.itens[sessao.i];
+    const resp = gabResposta(it.n, it.prim);
+    const letra = (resp.match(LETRA) || [])[1];
+    const titulo = `${sessao.tipo === "simulado" ? "Simulado" : "Refazer"} · ${esc(sessao.nome)}`;
+    let acoes;
+    if (retorno) acoes = `<span class="qd-ses-retorno ${retorno.ok ? "certo" : "errado"}">${retorno.ok ? "✓ Certo" : `✗ Era ${esc(retorno.resp || "?")}`}</span>`;
+    else if (letra) acoes = ["A", "B", "C", "D", "E"].map((l) => `<button class="qd-chip" data-ses-letra="${l}">${l}</button>`).join("");
+    else if (!sessao.mostrou) acoes = `<button class="qd-chip" data-ses-ver>Ver resposta</button>`;
+    else acoes = `<b class="qd-ses-resp">${esc(resp || "veja no PDF")}</b><button class="qd-chip certo" data-ses-r="c">✓ Acertei</button><button class="qd-chip errado" data-ses-r="e">✗ Errei</button>`;
+    b.innerHTML = `<div class="qd-ses-topo"><small>${titulo}</small><small>${sessao.i + 1}/${sessao.itens.length}</small>
+        ${sessao.fim ? `<small data-ses-tempo>${fmtTempo((sessao.fim - Date.now()) / 1000)}</small>` : ""}
+        <button class="qd-icone" data-ses-fim title="Terminar">×</button></div>
+      <div class="qd-ses-linha"><b>Questão ${esc(it.n)}</b>${it.nome && it.nome !== sessao.nome ? `<small>${esc(it.nome)}</small>` : ""}
+        <span class="qd-ses-acoes">${acoes}</span>
+        ${retorno ? "" : `<button class="qd-link" data-ses-pular>Pular</button>`}</div>`;
+    b.querySelector("[data-ses-fim]").onclick = () => terminarSessao();
+    const ver = b.querySelector("[data-ses-ver]");
+    if (ver) ver.onclick = () => { sessao.mostrou = true; desenharSessao(); };
+    const pular = b.querySelector("[data-ses-pular]");
+    if (pular) pular.onclick = () => responderSessao(null);
+    b.querySelectorAll("[data-ses-letra]").forEach((x) => (x.onclick = () => responderSessao(x.dataset.sesLetra.toUpperCase() === letra.toUpperCase() ? "c" : "e", resp)));
+    b.querySelectorAll("[data-ses-r]").forEach((x) => (x.onclick = () => responderSessao(x.dataset.sesR, resp)));
+  }
+
+  function responderSessao(r, resp) {
+    if (!sessao) return;
+    const it = sessao.itens[sessao.i];
+    const t = cronDaQuestao();
+    if (r) {
+      gabRegistrar(it.k, r, t != null ? { nome: it.nome, t } : { nome: it.nome });
+      if (r === "e" && pref.gabCaderno) gabParaCaderno(it.n, it.prim, it.nome);
+    }
+    sessao.res.push({ n: it.n, nome: it.nome, r, t });
+    const seguir = () => {
+      if (!sessao) return;
+      sessao.i++;
+      if (sessao.i >= sessao.itens.length) terminarSessao();
+      else irItemSessao();
+    };
+    if (r && sessao.itens.length) {
+      desenharSessao({ ok: r === "c", resp });
+      setTimeout(seguir, r === "c" ? 700 : 1400);
+    } else seguir();
+  }
+
+  function terminarSessao() {
+    if (!sessao) return;
+    const s = sessao;
+    sessao = null;
+    clearInterval(sessaoTimer);
+    desenharSessao();
+    const feitas = s.res.filter((x) => x.r);
+    if (!feitas.length) return;
+    const certas = feitas.filter((x) => x.r === "c").length;
+    const tempo = feitas.reduce((a, x) => a + (x.t || 0), 0);
+    const erradas = s.res.filter((x) => x.r === "e");
+    const puladas = s.itens.length - feitas.length;
+    const m = abrirModal(`<h2>${s.tipo === "simulado" ? "Resultado do simulado" : "Refazer: resultado"}</h2>
+      <p class="subtitulo">${esc(s.nome)}</p>
+      <div class="qd-res-placar"><b>${certas}/${feitas.length}</b><span>${Math.round((100 * certas) / feitas.length)}% de acerto</span>
+        ${tempo ? `<span>${fmtTempo(tempo)} · ${fmtTempo(tempo / feitas.length)} por questão</span>` : ""}
+        ${puladas ? `<span>${puladas} não respondida(s)</span>` : ""}</div>
+      ${erradas.length ? `<p>Erradas (voltam para revisão amanhã): <b>${erradas.map((x) => esc(x.n)).join(", ")}</b></p>` : "<p>Nenhuma errada. 🎉</p>"}
+      <div class="rodape-modal"><button class="botao primario" data-fechar>Fechar</button></div>`);
+    m.querySelector("[data-fechar]").onclick = fecharModal;
+  }
+
+  /** Questões para refazer de uma matéria: as erradas e as com revisão vencida. */
+  function itensRefazer(m) {
+    const est = gabEstudo(), itens = [];
+    const prim = m && !m.endsWith("|res") ? gabAcharLista(m) : null;
+    for (const [k, q] of Object.entries(est)) {
+      const i = k.lastIndexOf("#");
+      if (k.slice(0, i) !== m) continue;
+      if (q.r === "e" || vencida(q)) itens.push({ k, n: k.slice(i + 1), prim, nome: q.nome });
+    }
+    return itens.sort((a, b) => Number(a.n) - Number(b.n));
+  }
+
+  /** Formulário do simulado (dentro do painel do gabarito). */
+  function formSimulado(corpo, voltar) {
+    const listas = [];
+    for (const g of gabs0()) for (const s of g.listas || []) listas.push({ g, s });
+    if (!listas.length) { avisar("O simulado precisa de um gabarito com lista de respostas.", true); return; }
+    corpo.innerHTML = `<div class="qd-sim">
+      <label>Matéria<select data-sim-lista>${listas.length > 1 ? `<option value="-1">Todas</option>` : ""}${listas.map((a, i) => `<option value="${i}">${esc(gabNomeMateria(a, listas))} (${Object.keys(a.s.respostas).length})</option>`).join("")}</select></label>
+      <label>Questões<input type="number" min="1" max="200" value="10" data-sim-n></label>
+      <label>Tempo (min)<input type="number" min="0" max="600" value="30" data-sim-min></label>
+      <div class="qd-sim-botoes"><button class="botao fantasma" data-sim-voltar>Voltar</button><button class="botao primario" data-sim-ir>Começar</button></div>
+      <p class="qd-dica">As questões são sorteadas e a tela vai até cada uma. Responda na barrinha do topo (dá para escrever no quadro enquanto isso).</p></div>`;
+    corpo.querySelectorAll("input, select").forEach((c) => (c.onkeydown = (e) => e.stopPropagation()));
+    corpo.querySelector("[data-sim-voltar]").onclick = voltar;
+    corpo.querySelector("[data-sim-ir]").onclick = () => {
+      const i = Number(corpo.querySelector("[data-sim-lista]").value);
+      const escolhidas = i < 0 ? listas : [listas[i]];
+      const todas = [];
+      for (const a of escolhidas) {
+        const m = `${a.g.nome}|${a.s.pag}|${a.s.titulo}`;
+        const nome = gabNomeMateria(a, listas);
+        for (const n of Object.keys(a.s.respostas)) todas.push({ k: `${m}#${Number(n)}`, n, prim: a, nome });
+      }
+      for (let j = todas.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [todas[j], todas[k]] = [todas[k], todas[j]]; }
+      const qtd = limitar(Number(corpo.querySelector("[data-sim-n]").value) || 10, 1, todas.length);
+      const ordem = (a) => listas.findIndex((x) => x === a.prim) * 1000 + Number(a.n);
+      const itens = todas.slice(0, qtd).sort((a, b) => ordem(a) - ordem(b));
+      const min = Number(corpo.querySelector("[data-sim-min]").value) || 0;
+      iniciarSessao("simulado", i < 0 ? "Todas as matérias" : gabNomeMateria(listas[i], listas), itens, min);
+    };
+  }
+
+  // ---------------------------------------------------------------------
+  // Busca no texto dos PDFs (e nos textos escritos no quadro)
+  // ---------------------------------------------------------------------
+  const semAcento = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  function popoverBusca(botao) {
+    popover(botao, `<h4>Buscar no quadro</h4>
+      <label class="qd-gab-busca"><input type="text" autocomplete="off" placeholder="Palavra ou trecho (PDFs e textos)"></label>
+      <div class="qd-busca-res" data-busca-res><span class="qd-dica">Digite pelo menos 2 letras.</span></div>`, async (pop) => {
+      pop.classList.add("qd-pop-gab");
+      const campo = pop.querySelector("input"), res = pop.querySelector("[data-busca-res]");
+      campo.onkeydown = (e) => { if (e.key === "Escape") fecharPopovers(); e.stopPropagation(); };
+      setTimeout(() => campo.focus(), 30);
+      const faltam = () => [...new Set(ed.doc.els.filter((e) => e.pdf).map((e) => e.pdf))].some((n) => !(ed.doc.textos || {})[n]);
+      if (faltam()) {
+        res.innerHTML = `<span class="qd-dica">Lendo o texto dos PDFs…</span>`;
+        await gabGarantirQuestoes(true);
+        if (!pop.isConnected) return;
+        res.innerHTML = `<span class="qd-dica">Digite pelo menos 2 letras.</span>`;
+      }
+      const buscar = () => {
+        const termo = semAcento(campo.value.trim());
+        if (termo.length < 2) { res.innerHTML = `<span class="qd-dica">Digite pelo menos 2 letras.</span>`; return; }
+        const achados = [];
+        for (const [nome, linhas] of Object.entries(ed.doc.textos || {})) {
+          for (const [pag, f, txt] of linhas) {
+            const i = semAcento(txt).indexOf(termo);
+            if (i < 0) continue;
+            const el = ed.doc.els.find((e) => e.pdf === nome && e.pag === pag);
+            if (el) achados.push({ el, y: el.y + f * el.h, txt, i, onde: `pág. ${paginaDe(el) + 1}` });
+            if (achados.length >= 80) break;
+          }
+        }
+        for (const el of ed.doc.els) {
+          if (!el.txt) continue;
+          const i = semAcento(el.txt).indexOf(termo);
+          if (i >= 0) achados.push({ el, y: el.y, txt: el.txt.replace(/\s+/g, " "), i, onde: `pág. ${paginaDe(el) + 1} · texto` });
+        }
+        achados.sort((a, b) => a.y - b.y);
+        if (!achados.length) { res.innerHTML = `<span class="qd-dica">Nada encontrado.</span>`; return; }
+        res.innerHTML = `<small class="qd-dica">${achados.length} resultado(s)</small>` + achados.slice(0, 80).map((a, j) => {
+          const ini = Math.max(0, a.i - 30), trecho = a.txt.slice(ini, a.i + termo.length + 40);
+          const k = a.i - ini;
+          return `<button class="qd-busca-item" data-j="${j}"><small>${a.onde}</small><span>${ini ? "…" : ""}${esc(trecho.slice(0, k))}<mark>${esc(trecho.slice(k, k + termo.length))}</mark>${esc(trecho.slice(k + termo.length))}</span></button>`;
+        }).join("");
+        res.querySelectorAll("[data-j]").forEach((b) => (b.onclick = () => { const a = achados[Number(b.dataset.j)]; mostrarNoQuadro(a.el, a.y); }));
+      };
+      campo.oninput = buscar;
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // Modelos de página (Cornell, mapa mental...): um por página, guardado no fundo do quadro
+  // ---------------------------------------------------------------------
+  const MODELOS = [["", "Igual ao quadro"], ["liso", "Liso"], ["pontos", "Pontos"], ["pautado", "Pautado"], ["quadriculado", "Quadriculado"], ["cornell", "Cornell"], ["mapa", "Mapa mental"]];
+  function desenharExtrasModelo(ctx, modelo, x, y, pw, ph, z, escuroF) {
+    ctx.save();
+    ctx.strokeStyle = escuroF ? "rgba(239,110,110,.45)" : "rgba(220,60,60,.45)";
+    ctx.lineWidth = Math.max(1, 1.5 * z);
+    ctx.beginPath();
+    if (modelo === "cornell") {
+      const topo = y + ph * 0.1, base = y + ph * 0.8, col = x + pw * 0.3;
+      ctx.moveTo(x, topo); ctx.lineTo(x + pw, topo);
+      ctx.moveTo(col, topo); ctx.lineTo(col, base);
+      ctx.moveTo(x, base); ctx.lineTo(x + pw, base);
+      ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.font = `600 ${Math.max(8, 11 * z)}px ${FONTE}`;
+      ctx.fillText("Palavras-chave / perguntas", x + 10 * z, topo + 16 * z);
+      ctx.fillText("Anotações", col + 10 * z, topo + 16 * z);
+      ctx.fillText("Resumo", x + 10 * z, base + 16 * z);
+    } else if (modelo === "mapa") {
+      ctx.setLineDash([6 * z, 5 * z]);
+      ctx.ellipse(x + pw / 2, y + ph / 2, pw * 0.16, ph * 0.07, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  /** Ao adicionar/apagar uma página, os modelos das páginas de baixo andam junto. */
+  function deslocarModelos(p, delta) {
+    const m = ed.doc.fundo.modelos;
+    if (!m) return;
+    const novo = {};
+    for (const [k, v] of Object.entries(m)) {
+      const i = Number(k);
+      if (delta < 0 && i === p) continue;
+      novo[i > p || (delta > 0 && i > p) ? i + delta : i] = v;
+    }
+    ed.doc.fundo.modelos = novo;
+  }
+
+  // ---------------------------------------------------------------------
+  // Lista de quadros: lixeira, desempenho, backup completo
+  // ---------------------------------------------------------------------
+  async function modalLixeira() {
+    let itens = [];
+    try { itens = await invoke("listar_lixeira"); } catch (erro) { avisar(String(erro), true); return; }
+    const desenhar = (m) => {
+      m.querySelector(".qd-sync-lista").innerHTML = itens.length ? itens.map((q) => `
+        <div class="qd-sync-item"><span><b>${esc(q.nome)}</b><small>excluído ${esc(quando(q.excluido))} · apagado de vez em ${Math.max(0, 30 - Math.floor((Date.now() - new Date(q.excluido.replace(" ", "T"))) / 864e5))} dia(s)</small></span>
+          <span class="qd-lix-acoes"><button class="botao" data-restaurar="${q.id}">Restaurar</button><button class="botao fantasma perigo" data-apagar="${q.id}">Apagar de vez</button></span></div>`).join("")
+        : `<p class="suave">A lixeira está vazia.</p>`;
+      m.querySelectorAll("[data-restaurar]").forEach((b) => (b.onclick = async () => {
+        try {
+          await invoke("restaurar_quadro", { id: Number(b.dataset.restaurar) });
+          lista.itens = null;
+          itens = itens.filter((q) => q.id !== Number(b.dataset.restaurar));
+          avisar("Quadro restaurado.");
+          desenhar(m);
+          if (!ed) desenharLista(document.getElementById("pagina"));
+        } catch (erro) { avisar(String(erro), true); }
+      }));
+      m.querySelectorAll("[data-apagar]").forEach((b) => (b.onclick = async () => {
+        if (b.dataset.confirma !== "1") { b.dataset.confirma = "1"; b.textContent = "Toque de novo: não tem volta"; return; }
+        try {
+          await invoke("apagar_de_vez", { id: Number(b.dataset.apagar) });
+          itens = itens.filter((q) => q.id !== Number(b.dataset.apagar));
+          desenhar(m);
+          if (!ed) desenharLista(document.getElementById("pagina"));
+        } catch (erro) { avisar(String(erro), true); }
+      }));
+    };
+    const m = abrirModal(`<h2>Lixeira</h2>
+      <p class="subtitulo">Quadros excluídos ficam aqui por 30 dias (com os PDFs e imagens) e depois são apagados de vez.</p>
+      <div class="qd-sync-lista"></div>
+      <div class="rodape-modal"><button class="botao primario" data-fechar>Fechar</button></div>`, { largo: true });
+    m.querySelector("[data-fechar]").onclick = fecharModal;
+    desenhar(m);
+  }
+
+  /** Semana (segunda-feira) de uma data AAAA-MM-DD. */
+  function semanaDe(d) {
+    const x = new Date(d + "T12:00:00");
+    x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+    return dataLocal(x);
+  }
+  async function modalDesempenho() {
+    let dados = [];
+    try { dados = await invoke("estudo_dos_quadros"); } catch (erro) { avisar(String(erro), true); return; }
+    const mats = new Map(), semanas = new Map(), revisar = [];
+    const s0 = semanaDe(hoje());
+    const ultimas = Array.from({ length: 8 }, (_, i) => { const d = new Date(s0 + "T12:00:00"); d.setDate(d.getDate() - 7 * (7 - i)); return dataLocal(d); });
+    for (const q of dados) {
+      let devidas = 0;
+      for (const e of Object.values(q.estudo || {})) {
+        if (!e || typeof e !== "object") continue;
+        const nome = e.nome || "Lista";
+        if (!mats.has(nome)) mats.set(nome, { c: 0, e: 0, t: 0, nt: 0, rev: 0 });
+        const m = mats.get(nome);
+        if (e.r === "c") m.c++;
+        if (e.r === "e") m.e++;
+        if (e.t) { m.t += e.t; m.nt++; }
+        if (vencida(e)) { m.rev++; devidas++; }
+        if (e.d && e.r) {
+          const s = semanaDe(e.d);
+          if (!semanas.has(s)) semanas.set(s, { c: 0, e: 0 });
+          semanas.get(s)[e.r]++;
+        }
+      }
+      if (devidas) revisar.push({ id: q.id, nome: q.nome, n: devidas });
+    }
+    const linhas = [...mats.entries()].filter(([, m]) => m.c + m.e).sort((a, b) => a[1].c / (a[1].c + a[1].e) - b[1].c / (b[1].c + b[1].e));
+    const maxSem = Math.max(1, ...ultimas.map((s) => (semanas.get(s) ? semanas.get(s).c + semanas.get(s).e : 0)));
+    const m = abrirModal(`<h2>Desempenho</h2>
+      <p class="subtitulo">Acertos e erros marcados no gabarito de todos os quadros. As matérias mais fracas vêm primeiro.</p>
+      ${revisar.length ? `<div class="qd-des-rev"><b>Para revisar hoje:</b>${revisar.map((r) => `<button class="botao" data-abrir="${r.id}">${esc(r.nome)} <small>(${r.n})</small></button>`).join("")}</div>` : ""}
+      ${linhas.length ? `<div class="qd-des-tabela">${linhas.map(([nome, x]) => {
+        const tot = x.c + x.e, pct = Math.round((100 * x.c) / tot);
+        return `<div class="qd-des-linha"><span class="qd-des-nome" title="${esc(nome)}">${esc(nome)}</span>
+          <span class="qd-des-barra"><i style="width:${pct}%" class="${pct < 50 ? "ruim" : pct < 75 ? "medio" : "bom"}"></i></span>
+          <span class="qd-des-num">${pct}%</span><small>${x.c}✓ ${x.e}✗${x.nt ? ` · ${fmtTempo(x.t / x.nt)}/q` : ""}${x.rev ? ` · ${x.rev} p/ revisar` : ""}</small></div>`;
+      }).join("")}</div>` : `<p class="suave">Ainda não há questões marcadas. No painel do Gabarito, marque Acertei/Errei depois de conferir cada questão.</p>`}
+      <h3>Últimas 8 semanas</h3>
+      <div class="qd-des-semanas">${ultimas.map((s) => {
+        const x = semanas.get(s) || { c: 0, e: 0 }, tot = x.c + x.e;
+        return `<div class="qd-des-sem" title="${tot} questões, ${tot ? Math.round((100 * x.c) / tot) : 0}% de acerto"><div class="qd-des-col" style="height:${(100 * tot) / maxSem}%"><i class="c" style="flex:${x.c}"></i><i class="e" style="flex:${x.e}"></i></div><small>${s.slice(8)}/${s.slice(5, 7)}</small></div>`;
+      }).join("")}</div>
+      <div class="rodape-modal"><button class="botao primario" data-fechar>Fechar</button></div>`, { largo: true });
+    m.querySelector("[data-fechar]").onclick = fecharModal;
+    m.querySelectorAll("[data-abrir]").forEach((b) => (b.onclick = () => { fecharModal(); abrir(Number(b.dataset.abrir)); }));
+  }
+
+  /** "N para revisar hoje" nos cartões da lista. */
+  async function marcarRevisoesNaLista(pagina) {
+    let dados = [];
+    try { dados = await invoke("estudo_dos_quadros"); } catch { return; }
+    for (const q of dados) {
+      const n = Object.values(q.estudo || {}).filter(vencida).length;
+      const c = pagina.querySelector(`.qd-card[data-id="${q.id}"] .qd-card-info`);
+      if (n && c && !c.querySelector(".qd-card-rev")) c.insertAdjacentHTML("beforeend", `<span class="qd-card-rev">${n} para revisar hoje</span>`);
+    }
+  }
+
+  /** Parte "Backup completo semanal" da tela Outro aparelho (só no PC). */
+  async function blocoBackupCompleto(m) {
+    const alvo = m.querySelector("[data-backup-completo]");
+    if (!alvo) return;
+    let c;
+    try { c = await invoke("backup_completo_config"); } catch { alvo.remove(); return; }
+    alvo.innerHTML = `<h3>Backup completo semanal</h3>
+      <p class="suave">${c.pasta ? `Toda semana, todos os quadros (com PDFs e imagens) vão para <b>${esc(c.pasta)}</b>${c.ultimo ? ` · último: ${esc(c.ultimo.split("-").reverse().join("/"))}` : ""}. Guarda os 4 últimos.` : "Desligado. Escolha uma pasta (por exemplo, dentro do OneDrive ou do Google Drive) e o app guarda uma cópia completa dos quadros toda semana."}</p>
+      <div class="linha-botoes"><button class="botao" data-bc-pasta>${c.pasta ? "Trocar pasta" : "Escolher pasta"}</button>
+      ${c.pasta ? `<button class="botao" data-bc-agora>Fazer agora</button><button class="botao fantasma" data-bc-desligar>Desligar</button>` : ""}</div>`;
+    const ag = () => blocoBackupCompleto(m);
+    alvo.querySelector("[data-bc-pasta]").onclick = async () => {
+      try { if (await invoke("escolher_pasta_backup")) { await fazerBackupCompleto(true); ag(); } } catch (erro) { avisar(String(erro), true); }
+    };
+    const agora = alvo.querySelector("[data-bc-agora]");
+    if (agora) agora.onclick = async () => { await fazerBackupCompleto(true); ag(); };
+    const des = alvo.querySelector("[data-bc-desligar]");
+    if (des) des.onclick = async () => { await invoke("desligar_backup_completo"); ag(); };
+  }
+  async function fazerBackupCompleto(agora) {
+    try {
+      if (agora) avisar("Fazendo o backup completo…");
+      const r = await invoke("backup_completo", { agora });
+      if (r && agora) avisar(`Backup completo: ${r}`);
+    } catch (erro) {
+      if (agora) avisar(String(erro), true);
+      else console.warn("backup completo:", erro);
+    }
+  }
+  // Uma vez, um pouco depois de abrir o app (não atrapalha a abertura).
+  setTimeout(() => { if (window.__TAURI__ && !ANDROID) fazerBackupCompleto(false); }, 25000);
+
   function popoverGabarito(botao) {
     const gabs = () => ed.doc.gabaritos || [];
     const htmlFontes = () => gabs().map((g, i) => `
@@ -3420,6 +4348,12 @@ const Quadros = (() => {
       </div>`).join("");
     popover(botao, `
       <h4>Gabarito</h4>
+      <div class="qd-gab-opcoes">
+        <button class="qd-chip ${pref.gabEsconder ? "ativo" : ""}" data-gab-esconder title="A resposta e a resolução aparecem borradas até você tocar nelas">${svg("olho")}<span>Esconder resposta</span></button>
+        <button class="qd-chip ${cron ? "ativo" : ""}" data-gab-cron title="Cronômetro da lista: cada acertei/errei guarda o tempo da questão">${svg("relogio")}<span>${cron ? "Cronômetro ligado" : "Cronômetro"}</span></button>
+        <button class="qd-chip ${pref.gabCaderno ? "ativo" : ""}" data-gab-caderno title="Cada questão marcada como errada vai (recortada do PDF) para o quadro “Caderno de erros”">${svg("caderno")}<span>Caderno de erros</span></button>
+        <button class="qd-chip" data-gab-simulado title="Sorteia questões do gabarito, com tempo, e corrige no fim">${svg("simulado")}<span>Simulado</span></button>
+      </div>
       <div data-gab-corpo></div>
       <div class="qd-gab-fontes" data-gab-fontes></div>
       <button class="botao" data-gab-add>${svg("inserir")}<span>Adicionar PDF do gabarito</span></button>`, (pop) => {
@@ -3429,6 +4363,39 @@ const Quadros = (() => {
       const corpo = pop.querySelector("[data-gab-corpo]");
       let atual = 0; // a última busca digitada (uma resposta antiga não pode sobrescrever a nova)
       let materia = null; // lista escolhida quando o número aparece em várias matérias (vale enquanto o painel está aberto)
+      let zerar = false; // "Zerar" pede um segundo toque
+      const campo = () => corpo.querySelector("input");
+      const abrirQuestao = (n, m) => {
+        if (m) materia = m;
+        campo().value = n;
+        mostrar(n, ++atual);
+      };
+      const be = pop.querySelector("[data-gab-esconder]");
+      be.onclick = () => {
+        pref.gabEsconder = !pref.gabEsconder;
+        gravarPref();
+        be.classList.toggle("ativo", !!pref.gabEsconder);
+        const res = corpo.querySelector("[data-gab-res]");
+        if (res) res.classList.toggle("oculto", !!pref.gabEsconder);
+      };
+      const bc = pop.querySelector("[data-gab-cron]");
+      bc.onclick = () => {
+        if (cron) cronParar();
+        else cronAlternar();
+        bc.classList.toggle("ativo", !!cron);
+        bc.querySelector("span").textContent = cron ? "Cronômetro ligado" : "Cronômetro";
+      };
+      const bk = pop.querySelector("[data-gab-caderno]");
+      bk.onclick = () => {
+        pref.gabCaderno = !pref.gabCaderno;
+        gravarPref();
+        bk.classList.toggle("ativo", !!pref.gabCaderno);
+        if (pref.gabCaderno) avisar(`As questões marcadas como erradas vão para o quadro “${NOME_CADERNO}”.`);
+      };
+      pop.querySelector("[data-gab-simulado]").onclick = () => {
+        if (!gabs().length) { avisar("Adicione primeiro o PDF do gabarito.", true); return; }
+        formSimulado(corpo, () => { corpo.innerHTML = ""; desenhar(); });
+      };
       const desenhar = () => {
         pop.querySelector("[data-gab-fontes]").innerHTML = htmlFontes();
         pop.querySelectorAll("[data-tirar]").forEach((b) => (b.onclick = () => {
@@ -3442,20 +4409,83 @@ const Quadros = (() => {
           corpo.innerHTML = gabVerificando ? `<span class="qd-dica">Procurando o gabarito nos PDFs deste quadro…</span>` : `<span class="qd-dica">Este quadro ainda não tem gabarito. Adicione o PDF do gabarito (ou o próprio PDF da lista, se o gabarito estiver no fim dele).</span>`;
           return;
         }
-        if (!corpo.querySelector("input")) {
+        if (!campo()) {
           corpo.innerHTML = `
             <label class="qd-gab-busca"><span>Questão nº</span><input type="text" inputmode="numeric" autocomplete="off" placeholder="ex.: 12"></label>
             <div class="qd-gab-res" data-gab-res></div>`;
-          const campo = corpo.querySelector("input");
-          campo.oninput = () => mostrar(campo.value, ++atual);
-          campo.onkeydown = (e) => { if (e.key === "Escape") fecharPopovers(); e.stopPropagation(); };
-          setTimeout(() => campo.focus(), 30);
+          const c = campo();
+          c.oninput = () => mostrar(c.value, ++atual);
+          c.onkeydown = (e) => { if (e.key === "Escape") fecharPopovers(); e.stopPropagation(); };
+          setTimeout(() => c.focus(), 30);
         }
+        mostrar(campo().value, ++atual);
       };
+
+      /** Sem número digitado: placar de cada matéria, questões para refazer e para revisar. */
+      const resumo = (res) => {
+        const est = gabEstudo();
+        const grupos = new Map();
+        for (const [k, q] of Object.entries(est)) {
+          const i = k.lastIndexOf("#");
+          const m = k.slice(0, i), n = Number(k.slice(i + 1));
+          if (!grupos.has(m)) grupos.set(m, { nome: q.nome || "Lista", c: 0, e: 0, t: 0, nt: 0, erradas: [], rev: [], venc: [] });
+          const gr = grupos.get(m);
+          if (q.r === "c") gr.c++;
+          if (q.r === "e") { gr.e++; gr.erradas.push(n); }
+          if (q.rev) gr.rev.push(n);
+          if (vencida(q) && q.r !== "e") gr.venc.push(n);
+          if (q.t) { gr.t += q.t; gr.nt++; }
+        }
+        const chips = (m, ns, cls) => ns.sort((a, b) => a - b).map((n) => `<button class="qd-gab-num ${cls}" data-abrir="${n}" data-m="${esc(m.endsWith("|res") ? "" : m)}">${n}</button>`).join("");
+        let html = "";
+        if (grupos.size) {
+          html += `<div class="qd-gab-resumo">`;
+          for (const [m, gr] of grupos) {
+            const tot = gr.c + gr.e;
+            html += `<div class="qd-gab-placar">
+              <div class="qd-gab-placar-topo"><b>${esc(gr.nome)}</b>
+                ${tot ? `<span class="certo">${gr.c} ✓</span><span class="errado">${gr.e} ✗</span><span>${Math.round((100 * gr.c) / tot)}%</span>` : ""}
+                ${gr.nt ? `<span title="Tempo total · média por questão">${fmtTempo(gr.t)} · ${fmtTempo(gr.t / gr.nt)}/q</span>` : ""}</div>
+              ${gr.erradas.length ? `<div class="qd-gab-nums"><small>Refazer:</small>${chips(m, gr.erradas, "errado")}</div>` : ""}
+              ${gr.venc.length ? `<div class="qd-gab-nums"><small>Revisão de hoje:</small>${chips(m, gr.venc, "venc")}</div>` : ""}
+              ${gr.rev.length ? `<div class="qd-gab-nums"><small>Revisar:</small>${chips(m, gr.rev, "rev")}</div>` : ""}
+              ${gr.erradas.length + gr.venc.length ? `<button class="qd-chip qd-gab-refazer" data-refazer="${esc(m)}">${svg("tocar")}<span>Refazer ${gr.erradas.length + gr.venc.length} (uma de cada vez)</span></button>` : ""}
+            </div>`;
+          }
+          html += `<button class="qd-link" data-zerar>${zerar ? "Toque de novo para apagar acertos, tempos e marcas" : "Zerar acertos e marcas"}</button></div>`;
+        } else {
+          html += `<p class="qd-dica">Digite o número da questão. Depois de conferir, marque acertei ou errei: o placar e as questões para refazer aparecem aqui.</p>`;
+        }
+        const marc = gabMarcadores(), aqui = paginaAtual();
+        html += `<div class="qd-gab-marcas"><small>Páginas marcadas:</small>${marc.map((p) => `<button class="qd-gab-num rev" data-pag="${p}">${p + 1}</button>`).join("") || `<small class="qd-dica">nenhuma</small>`}
+          <button class="qd-chip ${marc.includes(aqui) ? "ativo" : ""}" data-marcar-pag title="Marca a página que está na tela (aparece na barra de rolagem)">${svg("marcador")}<span>${marc.includes(aqui) ? "Desmarcar" : "Marcar"} pág. ${aqui + 1}</span></button></div>`;
+        res.innerHTML = html;
+        res.querySelectorAll("[data-abrir]").forEach((b) => (b.onclick = () => abrirQuestao(b.dataset.abrir, b.dataset.m || null)));
+        res.querySelectorAll("[data-pag]").forEach((b) => (b.onclick = () => irParaPagina(Number(b.dataset.pag))));
+        res.querySelectorAll("[data-refazer]").forEach((b) => (b.onclick = () => {
+          const m = b.dataset.refazer;
+          iniciarSessao("refazer", grupos.get(m).nome, itensRefazer(m), 0);
+        }));
+        res.querySelector("[data-marcar-pag]").onclick = () => {
+          alternarMarcador(paginaAtual());
+          resumo(res);
+        };
+        const z = res.querySelector("[data-zerar]");
+        if (z) z.onclick = () => {
+          if (!zerar) { zerar = true; resumo(res); return; }
+          zerar = false;
+          ed.doc.estudo = {};
+          agendarSalvar();
+          resumo(res);
+        };
+      };
+
       const mostrar = async (valor, vez) => {
         const res = corpo.querySelector("[data-gab-res]");
+        if (!res) return;
+        res.classList.toggle("oculto", !!pref.gabEsconder);
         const n = (String(valor).match(/\d+/) || [])[0];
-        if (!n || !res) { if (res) res.innerHTML = ""; return; }
+        if (!n) { resumo(res); return; }
         const r = Gabarito.procurar(gabs(), n, gabPaginaAtual());
         if (!r.listas.length && !r.resolucao) {
           res.innerHTML = `<span class="qd-dica">Não achei a questão ${esc(n)} no gabarito.</span>`;
@@ -3484,10 +4514,37 @@ const Quadros = (() => {
           prim = escolhida;
         }
         const letra = r.resolucao && r.resolucao.q.letra;
-        if (prim) html += `<div class="qd-gab-resp"><b>${esc(prim.resposta)}</b><small>${esc(varias ? gabNomeMateria(prim, r.listas) : prim.s.titulo)} · pág. ${prim.s.pag}${varias ? ` · <a href="#" data-trocar-materia>trocar matéria</a>` : ""}</small></div>`;
-        else if (letra) html += `<div class="qd-gab-resp"><b>${esc(letra)}</b><small>marcada na resolução</small></div>`;
-        if (r.resolucao) html += `<div class="qd-gab-resol ${gabPreto() ? "preto" : ""}"><div class="qd-gab-resol-topo"><small>Resolução (${esc(gabSemExt(r.resolucao.g.nome))})</small><button class="qd-chip ${gabPreto() ? "ativo" : ""}" data-gab-preto title="Mostra a resolução com fundo preto">${svg("fundoPreto")}<span>Fundo preto</span></button></div><div data-recortes><span class="qd-dica">Carregando…</span></div></div>`;
+        const nomeLista = prim ? (varias ? gabNomeMateria(prim, r.listas) : gabNomeMateria(prim, [prim])) : gabSemExt(r.resolucao.g.nome);
+        const k = gabChaveQ(prim ? chave(prim) : null, prim ? prim.g : r.resolucao.g, n);
+        const extra = { nome: nomeLista };
+        const q = gabEstudo()[k] || {};
+        if (prim) html += `<div class="qd-gab-resp"><b data-revelar>${esc(prim.resposta)}</b><small>${esc(varias ? gabNomeMateria(prim, r.listas) : prim.s.titulo)} · pág. ${prim.s.pag}${varias ? ` · <a href="#" data-trocar-materia>trocar matéria</a>` : ""}</small></div>`;
+        else if (letra) html += `<div class="qd-gab-resp"><b data-revelar>${esc(letra)}</b><small>marcada na resolução</small></div>`;
+        html += `<div class="qd-gab-acoes">
+          <button class="qd-chip certo ${q.r === "c" ? "ativo" : ""}" data-marcar="c" title="Acertei">✓<span>Acertei</span></button>
+          <button class="qd-chip errado ${q.r === "e" ? "ativo" : ""}" data-marcar="e" title="Errei (vai para a lista de refazer)">✗<span>Errei</span></button>
+          <button class="qd-chip rev ${q.rev ? "ativo" : ""}" data-revisar title="Marca para revisar depois">${svg("marcador")}<span>Revisar</span></button>
+          <button class="qd-chip" data-ir-questao title="Leva a tela até a questão no PDF">${svg("ir")}<span>Ir à questão</span></button>
+          ${q.t ? `<small class="qd-gab-tempo">${fmtTempo(q.t)}</small>` : ""}
+        </div>`;
+        if (r.resolucao) html += `<div class="qd-gab-resol ${gabPreto() ? "preto" : ""}"><div class="qd-gab-resol-topo"><small>Resolução (${esc(gabSemExt(r.resolucao.g.nome))})</small><button class="qd-chip ${gabPreto() ? "ativo" : ""}" data-gab-preto title="Mostra a resolução com fundo preto">${svg("fundoPreto")}<span>Fundo preto</span></button></div><div data-recortes data-revelar><span class="qd-dica">Carregando…</span></div></div>`;
         res.innerHTML = html;
+        res.querySelectorAll("[data-revelar]").forEach((x) => (x.onclick = () => res.classList.remove("oculto")));
+        res.querySelectorAll("[data-marcar]").forEach((b) => (b.onclick = () => {
+          const ja = (gabEstudo()[k] || {}).r === b.dataset.marcar;
+          const t = ja ? null : cronDaQuestao();
+          const novo = ja ? gabMarcar(k, "r", b.dataset.marcar, extra) : gabRegistrar(k, b.dataset.marcar, t != null ? { ...extra, t } : extra);
+          if (!ja && b.dataset.marcar === "e" && pref.gabCaderno) gabParaCaderno(n, prim, nomeLista);
+          res.querySelectorAll("[data-marcar]").forEach((o) => o.classList.toggle("ativo", !!novo && novo.r === o.dataset.marcar));
+          res.classList.remove("oculto");
+        }));
+        res.querySelector("[data-revisar]").onclick = (e) => {
+          const novo = gabMarcar(k, "rev", 1, extra);
+          e.currentTarget.classList.toggle("ativo", !!(novo && novo.rev));
+        };
+        res.querySelector("[data-ir-questao]").onclick = async () => {
+          if (!(await gabIrQuestao(n, prim))) avisar(`Não achei onde a questão ${n} começa nos PDFs deste quadro.`, true);
+        };
         const tm = res.querySelector("[data-trocar-materia]");
         if (tm) tm.onclick = (e) => {
           e.preventDefault();
@@ -3605,7 +4662,9 @@ const Quadros = (() => {
       ${item("inserir", "inserir", "Inserir PDF ou imagem")}
       ${item("fundo", "fundo", "Fundo e tema")}
       ${item("cenas", "cenas", "Cenas (vistas salvas)")}
-      ${item("exportar", "exportar", "Exportar como imagem")}
+      ${item("exportarPdf", "exportar", "Exportar como PDF")}
+      ${item("exportar", "inserir", "Exportar como imagem")}
+      ${item("apresentar", "apresentar", "Modo apresentação")}
       ${ANDROID ? "" : item("ajuda", "ajuda", "Atalhos")}`, (pop) => {
       pop.classList.add("qd-pop-menu");
       // Os popovers de fundo e cenas abrem ancorados no botão "⋯".
@@ -3623,6 +4682,8 @@ const Quadros = (() => {
         else if (a === "fundo") popoverFundo(ancora("fundo"));
         else if (a === "cenas") popoverCenas(ancora("cenas"));
         else if (a === "exportar") exportar();
+        else if (a === "exportarPdf") exportarPdf();
+        else if (a === "apresentar") apresentar();
         else if (a === "ajuda") ajuda();
       }));
     });
@@ -3636,7 +4697,9 @@ const Quadros = (() => {
         <div class="qd-linha">${opc("data-tema", "claro", "Claro", f.tema)}${opc("data-tema", "escuro", "Escuro", f.tema)}</div>
         <h4>Fundo do quadro</h4>
         <div class="qd-linha">${opc("data-padrao", "pontos", "Pontos", f.padrao)}${opc("data-padrao", "quadriculado", "Quadriculado", f.padrao)}
-        ${opc("data-padrao", "pautado", "Pautado", f.padrao)}${opc("data-padrao", "liso", "Liso", f.padrao)}</div>`;
+        ${opc("data-padrao", "pautado", "Pautado", f.padrao)}${opc("data-padrao", "liso", "Liso", f.padrao)}</div>
+        <h4>Modelo só desta página (pág. ${paginaAtual() + 1})</h4>
+        <div class="qd-linha qd-linha-quebra">${MODELOS.map(([v, nome]) => opc("data-modelo", v, nome, (f.modelos || {})[paginaAtual()] || "")).join("")}</div>`;
     };
     popover(botao, desenhar(), function ligar(pop) {
       pop.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = () => {
@@ -3644,6 +4707,17 @@ const Quadros = (() => {
         gravarConfig();
         ed.conteudoSujo = ed.editado = true;
         ed.raiz.classList.toggle("fundo-escuro", ed.doc.fundo.tema === "escuro");
+        agendarSalvar();
+        pedirBase();
+        pop.innerHTML = desenhar();
+        ligar(pop);
+      }));
+      pop.querySelectorAll("[data-modelo]").forEach((b) => (b.onclick = () => {
+        const p = paginaAtual(), m = { ...(ed.doc.fundo.modelos || {}) };
+        if (b.dataset.modelo) m[p] = b.dataset.modelo;
+        else delete m[p];
+        ed.doc.fundo.modelos = m;
+        ed.conteudoSujo = ed.editado = true;
         agendarSalvar();
         pedirBase();
         pop.innerHTML = desenhar();
@@ -3739,11 +4813,13 @@ const Quadros = (() => {
         ${ANDROID ? "" : `<button class="qd-icone" data-acao="pagMais" title="Adicionar uma página depois desta">${svg("pagMais")}</button>
         <button class="qd-icone" data-acao="pagMenos" title="Apagar esta página (Ctrl+Z desfaz)">${svg("pagMenos")}</button>
         <span class="qd-sep"></span>`}
+        <button class="qd-icone" data-acao="buscar" title="Buscar no texto dos PDFs e do quadro (Ctrl+F)">${svg("lupa")}</button>
         <button class="qd-icone qd-gab-botao" data-acao="gabarito" title="Gabarito: ver a resposta pelo número da questão">${svg("gabarito")}</button>
         <button class="qd-icone qd-so-largo" data-acao="cenas" title="Cenas">${svg("cenas")}</button>
         <button class="qd-icone qd-so-largo" data-acao="fundo" title="Fundo do quadro">${svg("fundo")}</button>
         <button class="qd-icone qd-so-largo" data-acao="inserir" title="Inserir PDF ou imagem (${teclaDe("inserir")})">${svg("inserir")}</button>
-        <button class="qd-icone qd-so-largo" data-acao="exportar" title="Exportar como PNG (Ctrl+E)">${svg("exportar")}</button>
+        <button class="qd-icone qd-so-largo" data-acao="exportar" title="Exportar como PDF ou imagem">${svg("exportar")}</button>
+        <button class="qd-icone qd-so-largo" data-acao="apresentar" title="Modo apresentação: tela cheia, só caneta e laser">${svg("apresentar")}</button>
         ${ANDROID ? "" : `<button class="qd-icone" data-acao="barras" title="Ocultar/mostrar as barras de ferramentas (Tab)">${svg("barras")}</button>`}
         <button class="qd-icone qd-so-largo" data-acao="ajuda" title="Atalhos (?)">${svg("ajuda")}</button>
       </div>
@@ -3776,6 +4852,7 @@ const Quadros = (() => {
     let doc = {};
     try { doc = q.dados ? JSON.parse(q.dados) : {}; } catch { avisar("O conteúdo deste quadro estava corrompido; abrindo vazio.", true); }
     doc = {
+      ...doc, // o resto (gabarito, acertos, páginas marcadas...) fica como estava
       v: 1,
       // O tema (claro/escuro) é o mesmo para todos os quadros e vem de Configurações.
       fundo: { padrao: "pontos", ...(doc.fundo || {}), tema: config.tema },
@@ -3887,8 +4964,10 @@ const Quadros = (() => {
       cenas: (b) => popoverCenas(b),
       fundo: (b) => popoverFundo(b),
       gabarito: (b) => popoverGabarito(b),
+      buscar: (b) => popoverBusca(b),
       inserir: () => inserirArquivos(),
-      exportar,
+      exportar: (b) => popoverExportar(b),
+      apresentar: () => apresentar(),
       ajuda,
       barras: () => alternarBarras(),
       menu: (b) => popoverMenu(b),
@@ -3938,6 +5017,10 @@ const Quadros = (() => {
     if (!ed) return;
     terminarEdicao();
     const e = ed;
+    cronParar();
+    sessao = null;
+    clearInterval(sessaoTimer);
+    if (e.raiz.classList.contains("apresentando")) apresentar(false);
     await salvar({ miniatura: true }); // sempre: assim miniaturas antigas também se atualizam
     e.observador.disconnect();
     if (e.raf) cancelAnimationFrame(e.raf);
@@ -3983,6 +5066,124 @@ const Quadros = (() => {
     }
   }
 
+  // ======================================================================
+  // Levar quadros para outro aparelho (arquivo .nissin) e backups automáticos
+  // ======================================================================
+  function modalSincronizar() {
+    const m = abrirModal(`<h2>Levar quadros para outro aparelho</h2>
+      <p class="subtitulo">Exporte os quadros num arquivo <b>.nissin</b> (com os PDFs e as anotações), passe para o outro aparelho (Drive, WhatsApp, cabo…) e importe lá. Quadros com o mesmo nome são atualizados.</p>
+      <div class="qd-sync-opcoes">
+        <button class="qd-menu-item" data-s="exportar">${svg("exportar")}<span><b>Exportar todos os quadros</b><small>${ANDROID ? "Vai para a pasta Download/Nissin Whiteboard" : "Você escolhe onde salvar"}</small></span></button>
+        <button class="qd-menu-item" data-s="importar">${svg("inserir")}<span><b>Importar um arquivo .nissin</b><small>Você escolhe quais quadros entram</small></span></button>
+        <button class="qd-menu-item" data-s="backup">${svg("relogio")}<span><b>Restaurar um backup automático</b><small>O app guarda o conteúdo dos quadros uma vez por dia (últimos 14 dias)</small></span></button>
+      </div>
+      ${ANDROID ? "" : `<div class="config-bloco qd-sync-completo" data-backup-completo></div>`}
+      <div class="rodape-modal"><button class="botao fantasma" data-fechar>Fechar</button></div>`);
+    m.querySelector("[data-fechar]").onclick = fecharModal;
+    blocoBackupCompleto(m);
+    m.querySelectorAll("[data-s]").forEach((b) => (b.onclick = async () => {
+      const s = b.dataset.s;
+      if (s === "exportar") {
+        fecharModal();
+        await exportarPacote(null);
+      } else if (s === "importar") {
+        let previa;
+        try {
+          if (ANDROID) {
+            const arq = await escolherArquivo(".nissin,application/octet-stream");
+            if (!arq) return;
+            avisar("Lendo o arquivo…");
+            previa = await invoke("ler_pacote", { base64: await arquivoBase64(arq) });
+          } else {
+            previa = await invoke("ler_pacote", {});
+          }
+        } catch (erro) {
+          avisar(String(erro), true);
+          return;
+        }
+        if (previa) modalPrevia(previa, false);
+      } else {
+        let nomes = [];
+        try { nomes = await invoke("listar_backups_quadros"); } catch (erro) { avisar(String(erro), true); return; }
+        if (!nomes.length) { avisar("Ainda não há backups automáticos (o primeiro é feito ao abrir o app)."); return; }
+        const lista = m.querySelector(".qd-sync-opcoes");
+        lista.innerHTML = `<p class="suave">Escolha o dia do backup:</p>` + nomes.map((n) => {
+          const d = n.replace(/^quadros-|\.nissin$/g, "").split("-").reverse().join("/");
+          return `<button class="qd-menu-item" data-b="${esc(n)}">${svg("relogio")}<span><b>${esc(d)}</b></span></button>`;
+        }).join("");
+        lista.querySelectorAll("[data-b]").forEach((x) => (x.onclick = async () => {
+          try {
+            const previa = await invoke("ler_pacote", { backup: x.dataset.b });
+            if (previa) modalPrevia(previa, true);
+          } catch (erro) {
+            avisar(String(erro), true);
+          }
+        }));
+      }
+    }));
+  }
+
+  async function exportarPacote(ids) {
+    try {
+      avisar("Exportando…");
+      const r = await invoke("exportar_quadros", { ids });
+      if (r) avisar(`Exportado: ${r}`);
+    } catch (erro) {
+      avisar(String(erro), true);
+    }
+  }
+
+  function escolherArquivo(aceita) {
+    return new Promise((ok) => {
+      const campo = document.createElement("input");
+      campo.type = "file";
+      campo.accept = aceita;
+      campo.style.display = "none";
+      document.body.appendChild(campo);
+      campo.onchange = () => { ok(campo.files[0] || null); campo.remove(); };
+      campo.oncancel = () => { ok(null); campo.remove(); };
+      campo.click();
+    });
+  }
+  function arquivoBase64(arq) {
+    return new Promise((ok, erro) => {
+      const leitor = new FileReader();
+      leitor.onload = () => ok(String(leitor.result).split(",")[1] || "");
+      leitor.onerror = erro;
+      leitor.readAsDataURL(arq);
+    });
+  }
+
+  /** O que tem no arquivo: marca os quadros novos ou mais novos que os daqui (num backup, todos). */
+  function modalPrevia(previa, ehBackup) {
+    const estado = (q) => (!q.local ? "novo" : q.atualizado > q.local ? "mais-novo" : q.atualizado === q.local ? "igual" : "mais-antigo");
+    const rotulo = { novo: "novo aqui", "mais-novo": "mais novo que o daqui", igual: "igual ao daqui", "mais-antigo": "mais antigo que o daqui" };
+    const marcado = (q) => (ehBackup ? estado(q) !== "igual" : estado(q) === "novo" || estado(q) === "mais-novo");
+    const m = abrirModal(`<h2>${ehBackup ? "Restaurar backup" : "Importar quadros"}</h2>
+      <p class="subtitulo">${ehBackup
+        ? "Os quadros marcados voltam ao conteúdo daquele dia (os PDFs e imagens continuam os da pasta do app)."
+        : "Os marcados entram; um quadro com o mesmo nome é substituído pelo do arquivo."}</p>
+      <div class="qd-sync-lista">${previa.map((q) => `
+        <label class="qd-sync-item"><input type="checkbox" data-i="${q.i}" ${marcado(q) ? "checked" : ""}>
+          <span><b>${esc(q.nome)}</b><small>editado ${esc(quando(q.atualizado))} · ${rotulo[estado(q)]}${q.arquivos ? ` · ${q.arquivos} arquivo(s)` : ""}</small></span></label>`).join("")}</div>
+      <div class="rodape-modal"><button class="botao fantasma" data-r="0">Cancelar</button><button class="botao primario" data-r="1">${ehBackup ? "Restaurar" : "Importar"} marcados</button></div>`, { largo: true });
+    m.querySelector('[data-r="0"]').onclick = fecharModal;
+    m.querySelector('[data-r="1"]').onclick = async () => {
+      const escolhidos = [...m.querySelectorAll("[data-i]")].filter((c) => c.checked).map((c) => Number(c.dataset.i));
+      fecharModal();
+      if (!escolhidos.length) return;
+      try {
+        const n = await invoke("aplicar_pacote", { escolhidos });
+        avisar(`${n} quadro(s) ${ehBackup ? "restaurado(s)" : "importado(s)"}.`);
+        await recarregarLista();
+        const pagina = document.getElementById("pagina");
+        if (pagina && !ed) desenharLista(pagina);
+      } catch (erro) {
+        avisar(String(erro), true);
+      }
+    };
+  }
+
   async function desenharLista(pagina) {
     document.querySelector(".app").classList.remove("modo-quadro");
     if (!lista.itens) await recarregarLista();
@@ -3994,6 +5195,9 @@ const Quadros = (() => {
           <div class="busca"><i>${icone("busca")}</i>
             <input class="campo" id="qd-busca" placeholder="Buscar nos quadros (nome, textos, PDFs)…" value="${esc(lista.busca)}"></div>
           ${ANDROID ? `<button class="botao" id="qd-abrir-pdf">${svg("inserir")}Abrir PDF</button>` : ""}
+          <button class="botao" id="qd-sync" title="Exportar/importar quadros (.nissin) e backups automáticos">${svg("sincronizar")}${ANDROID ? "" : "Outro aparelho"}</button>
+          <button class="botao" id="qd-desempenho" title="Desempenho: acertos por matéria em todos os quadros">${svg("grafico")}${ANDROID ? "" : "Desempenho"}</button>
+          <button class="botao" id="qd-lixeira" title="Lixeira: quadros excluídos nos últimos 30 dias">${svg("lixo")}</button>
           <button class="botao primario" id="qd-novo">${svg("mais")}Novo quadro</button>
         </div>
         <p class="suave qd-lista-dica">${ANDROID
@@ -4015,6 +5219,7 @@ const Quadros = (() => {
               <div class="qd-card-acoes">
                 <button class="qd-icone" data-renomear="${q.id}" title="Renomear">${svg("lapis")}</button>
                 <button class="qd-icone" data-duplicar="${q.id}" title="Duplicar">${svg("duplicar")}</button>
+                <button class="qd-icone" data-exportar="${q.id}" title="Exportar este quadro (.nissin, para abrir no outro aparelho)">${svg("exportar")}</button>
                 <button class="qd-icone perigo" data-excluir="${q.id}" title="Excluir">${svg("lixo")}</button>
               </div>
             </div>`)
@@ -4030,6 +5235,11 @@ const Quadros = (() => {
       });
     };
     pagina.querySelectorAll("#qd-novo, #qd-novo-2").forEach((b) => (b.onclick = novoQuadro));
+    pagina.querySelector("#qd-sync").onclick = modalSincronizar;
+    pagina.querySelector("#qd-lixeira").onclick = modalLixeira;
+    pagina.querySelector("#qd-desempenho").onclick = modalDesempenho;
+    marcarRevisoesNaLista(pagina);
+    pagina.querySelectorAll("[data-exportar]").forEach((b) => (b.onclick = () => exportarPacote([Number(b.dataset.exportar)])));
     const abrirPdf = pagina.querySelector("#qd-abrir-pdf");
     if (abrirPdf) abrirPdf.onclick = novoQuadroComPdf;
     pagina.querySelectorAll(".qd-card").forEach((c) => {
@@ -4049,13 +5259,13 @@ const Quadros = (() => {
     }));
     pagina.querySelectorAll("[data-excluir]").forEach((b) => (b.onclick = async () => {
       const q = lista.itens.find((x) => x.id === Number(b.dataset.excluir));
-      const ok = await confirmar("Excluir quadro?", `O quadro <strong>${esc(q.nome)}</strong> e os PDFs e imagens dentro dele serão apagados de vez. Isso não pode ser desfeito.`, "Excluir");
+      const ok = await confirmar("Excluir quadro?", `O quadro <strong>${esc(q.nome)}</strong> vai para a lixeira. Dá para restaurar por 30 dias (botão da lixeira, ao lado de “Novo quadro”); depois ele é apagado de vez.`, "Excluir");
       if (!ok) return;
       try {
         await invoke("excluir_quadro", { id: q.id });
         await recarregarLista();
         desenharLista(pagina);
-        avisar("Quadro excluído.");
+        avisar("Quadro movido para a lixeira (30 dias para restaurar).");
       } catch (erro) {
         avisar(String(erro), true);
       }
@@ -4086,6 +5296,33 @@ const Quadros = (() => {
     } catch (erro) {
       avisar(String(erro), true);
     }
+  }
+
+  /** Android: PDF aberto com "Abrir com" / "Compartilhar" em outro app vira um quadro novo. */
+  let recebendoPdf = false;
+  async function abrirPdfsRecebidos() {
+    if (!ANDROID || !window.__TAURI__ || recebendoPdf) return;
+    recebendoPdf = true;
+    try {
+      for (const r of await invoke("pdfs_recebidos")) {
+        const bin = atob(r.base64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const arq = new File([bytes], r.nome, { type: "application/pdf" });
+        const id = await invoke("criar_quadro", { nome: r.nome.replace(/\.pdf$/i, "") || "PDF" });
+        await abrir(id);
+        await importarArquivosWeb([arq]);
+      }
+    } catch (erro) {
+      avisar("Não foi possível abrir o PDF recebido: " + erro, true);
+    } finally {
+      recebendoPdf = false;
+    }
+  }
+  if (ANDROID) {
+    // A cópia do arquivo termina um pouco depois do app abrir: confere algumas vezes.
+    const conferir = () => [600, 2500, 6000].forEach((t) => setTimeout(abrirPdfsRecebidos, t));
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) conferir(); });
+    conferir();
   }
 
   async function novoQuadro() {
@@ -4160,6 +5397,6 @@ const Quadros = (() => {
     },
     areaGlobal: null,
     /** Só para inspeção nos testes automatizados. */
-    _teste: { gabarito: (arq) => adicionarPdfGabarito(arq), gabaritos: () => ed && ed.doc.gabaritos,  pdfWeb: (arquivos) => importarArquivosWeb(arquivos, null), els: () => (ed ? ed.doc.els : []), cam: () => ed && ed.cam, paginas: () => ed && numPaginas(ed.doc.els, ed.doc.paginas), importar: (c, pos) => importarCaminhos(c, pos) },
+    _teste: { doc: () => ed && ed.doc, pdf: async () => { try { return gabBase64(await gerarPdf(ed)); } finally { carregando(null); } }, gabarito: (arq) => adicionarPdfGabarito(arq), gabaritos: () => ed && ed.doc.gabaritos,  pdfWeb: (arquivos) => importarArquivosWeb(arquivos, null), els: () => (ed ? ed.doc.els : []), cam: () => ed && ed.cam, paginas: () => ed && numPaginas(ed.doc.els, ed.doc.paginas), importar: (c, pos) => importarCaminhos(c, pos) },
   };
 })();

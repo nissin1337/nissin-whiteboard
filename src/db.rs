@@ -192,17 +192,9 @@ impl Db {
         Ok(novo)
     }
 
-    /// Apaga o quadro e a pasta com os arquivos dele. Se algum arquivo ainda estiver
-    /// em uso, a pasta fica anotada e é apagada na próxima vez que o app abrir.
     pub fn excluir_quadro(&self, id: i64) -> Result<(), String> {
-        self.conn.execute("DELETE FROM quadros WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
-        if !apagar_pasta(&self.pasta_quadro(id)) {
-            let mut pendentes = self.quadros_a_apagar();
-            pendentes.push(id);
-            let txt = pendentes.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
-            self.set_estado("quadros_apagar", &txt).map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        // Vai para a lixeira (apagado de vez depois de 30 dias, ou à mão).
+        self.mover_para_lixeira(id)
     }
 
     fn quadros_a_apagar(&self) -> Vec<i64> {
@@ -263,5 +255,167 @@ mod testes {
         assert!(!db.pasta_quadro(id).exists());
         assert_eq!(db.listar_quadros().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&pasta);
+    }
+}
+
+// ---------- pacote .nissin (exportar/importar quadros e backup diário) ----------
+
+/// Quadro com tudo (conteúdo, miniatura e texto da busca).
+pub struct QuadroCompleto {
+    pub id: i64,
+    pub nome: String,
+    pub criado: String,
+    pub atualizado: String,
+    pub dados: String,
+    pub miniatura: String,
+    pub texto: String,
+}
+
+impl Db {
+    pub fn quadros_completos(&self) -> rusqlite::Result<Vec<QuadroCompleto>> {
+        let mut st = self.conn.prepare("SELECT id, nome, criado, atualizado, dados, miniatura, texto FROM quadros ORDER BY id")?;
+        let linhas = st.query_map([], |r| {
+            Ok(QuadroCompleto {
+                id: r.get(0)?,
+                nome: r.get(1)?,
+                criado: r.get(2)?,
+                atualizado: r.get(3)?,
+                dados: r.get(4)?,
+                miniatura: r.get(5)?,
+                texto: r.get(6)?,
+            })
+        })?;
+        linhas.collect()
+    }
+
+    /// (id, atualizado) do quadro com esse nome (o editado por último, se houver mais de um).
+    pub fn quadro_por_nome(&self, nome: &str) -> rusqlite::Result<Option<(i64, String)>> {
+        self.conn
+            .query_row(
+                "SELECT id, atualizado FROM quadros WHERE nome = ?1 ORDER BY atualizado DESC, id DESC LIMIT 1",
+                [nome],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+    }
+
+    pub fn substituir_quadro(&self, id: i64, q: &QuadroCompleto) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE quadros SET dados = ?2, miniatura = ?3, texto = ?4, atualizado = ?5 WHERE id = ?1",
+            params![id, q.dados, q.miniatura, q.texto, q.atualizado],
+        )?;
+        Ok(())
+    }
+
+    pub fn novo_quadro_completo(&self, q: &QuadroCompleto) -> rusqlite::Result<i64> {
+        self.conn.execute(
+            "INSERT INTO quadros (nome, criado, atualizado, dados, miniatura, texto) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![q.nome, q.criado, q.atualizado, q.dados, q.miniatura, q.texto],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+}
+
+// ---------- lixeira (30 dias) e configurações do backup completo ----------
+
+/// Quadro na lixeira (a pasta com os arquivos continua até ser apagado de vez).
+#[derive(Serialize)]
+pub struct QuadroExcluido {
+    pub id: i64,
+    pub nome: String,
+    pub excluido: String,
+    pub miniatura: String,
+}
+
+impl Db {
+    fn garantir_lixeira(&self) -> rusqlite::Result<()> {
+        self.conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS lixeira (
+                id INTEGER PRIMARY KEY, nome TEXT NOT NULL, criado TEXT NOT NULL, atualizado TEXT NOT NULL,
+                dados TEXT NOT NULL DEFAULT '', miniatura TEXT NOT NULL DEFAULT '', texto TEXT NOT NULL DEFAULT '',
+                excluido TEXT NOT NULL
+            );",
+        )
+    }
+
+    /// "Excluir": o quadro vai para a lixeira com o mesmo id (a pasta de arquivos fica onde está).
+    pub fn mover_para_lixeira(&self, id: i64) -> Result<(), String> {
+        self.garantir_lixeira().map_err(|e| e.to_string())?;
+        let agora = Local::now().naive_local().format("%Y-%m-%d %H:%M:%S").to_string();
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO lixeira (id, nome, criado, atualizado, dados, miniatura, texto, excluido)
+                 SELECT id, nome, criado, atualizado, dados, miniatura, texto, ?2 FROM quadros WHERE id = ?1",
+                params![id, agora],
+            )
+            .map_err(|e| e.to_string())?;
+        self.conn.execute("DELETE FROM quadros WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn listar_lixeira(&self) -> rusqlite::Result<Vec<QuadroExcluido>> {
+        self.garantir_lixeira()?;
+        let mut st = self.conn.prepare("SELECT id, nome, excluido, miniatura FROM lixeira ORDER BY excluido DESC")?;
+        let linhas = st.query_map([], |r| Ok(QuadroExcluido { id: r.get(0)?, nome: r.get(1)?, excluido: r.get(2)?, miniatura: r.get(3)? }))?;
+        linhas.collect()
+    }
+
+    pub fn restaurar_da_lixeira(&self, id: i64) -> Result<(), String> {
+        self.garantir_lixeira().map_err(|e| e.to_string())?;
+        self.conn
+            .execute(
+                "INSERT INTO quadros (id, nome, criado, atualizado, dados, miniatura, texto)
+                 SELECT id, nome, criado, atualizado, dados, miniatura, texto FROM lixeira WHERE id = ?1",
+                [id],
+            )
+            .map_err(|e| e.to_string())?;
+        self.conn.execute("DELETE FROM lixeira WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Apaga de vez (o quadro e a pasta). Se a pasta estiver presa, fica para a próxima abertura.
+    pub fn apagar_da_lixeira(&self, id: i64) -> Result<(), String> {
+        self.garantir_lixeira().map_err(|e| e.to_string())?;
+        self.conn.execute("DELETE FROM lixeira WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
+        if !apagar_pasta(&self.pasta_quadro(id)) {
+            let antes: String = self
+                .conn
+                .query_row("SELECT valor FROM estado WHERE chave = 'quadros_apagar'", [], |r| r.get(0))
+                .optional()
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default();
+            let txt = if antes.trim().is_empty() { id.to_string() } else { format!("{antes},{id}") };
+            self.conn
+                .execute("INSERT OR REPLACE INTO estado (chave, valor) VALUES ('quadros_apagar', ?1)", [txt])
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Apaga de vez o que está na lixeira há mais de `dias` dias.
+    pub fn esvaziar_lixeira_antiga(&self, dias: i64) -> Result<usize, String> {
+        self.garantir_lixeira().map_err(|e| e.to_string())?;
+        let limite = (Local::now().naive_local() - chrono::Duration::days(dias)).format("%Y-%m-%d %H:%M:%S").to_string();
+        let ids: Vec<i64> = {
+            let mut st = self.conn.prepare("SELECT id FROM lixeira WHERE excluido < ?1").map_err(|e| e.to_string())?;
+            let v = st.query_map([limite], |r| r.get(0)).map_err(|e| e.to_string())?.filter_map(|x| x.ok()).collect();
+            v
+        };
+        for id in &ids {
+            self.apagar_da_lixeira(*id)?;
+        }
+        Ok(ids.len())
+    }
+
+    pub fn cfg_ler(&self, chave: &str) -> Option<String> {
+        self.conn.query_row("SELECT valor FROM estado WHERE chave = ?1", [chave], |r| r.get(0)).optional().ok().flatten()
+    }
+
+    pub fn cfg_gravar(&self, chave: &str, valor: Option<&str>) -> rusqlite::Result<()> {
+        match valor {
+            Some(v) => self.conn.execute("INSERT OR REPLACE INTO estado (chave, valor) VALUES (?1, ?2)", params![chave, v])?,
+            None => self.conn.execute("DELETE FROM estado WHERE chave = ?1", [chave])?,
+        };
+        Ok(())
     }
 }

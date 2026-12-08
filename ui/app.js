@@ -129,6 +129,9 @@ function modalConfig() {
       <p class="muito-suave">Dá para trocar página por página no botão "Fundo preto" do quadro.</p>
       <label class="alternar" style="color:var(--texto);margin-top:10px"><input type="checkbox" id="caneta-pressao" ${c.pressao ? "checked" : ""}><span class="trilho"></span>Espessura da caneta muda com a pressão</label>
       <p class="muito-suave">Desligado: o traço tem sempre a mesma espessura.</p>
+      <label class="config-linha" style="color:var(--texto);margin-top:10px;display:flex;align-items:center;gap:10px">Botão lateral da caneta:
+        <select class="campo" id="botao-caneta" style="width:auto">${[["borracha", "Borracha"], ["selecionar", "Laço / selecionar"], ["mao", "Mover a tela"], ["nada", "Nada"]].map(([v, n]) => `<option value="${v}" ${(Quadros.config.ler().botaoCaneta || "borracha") === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <p class="muito-suave">Toque com dois dedos desfaz; com três, refaz.</p>
     </div>
     ${ANDROID_APP ? "" : `
     <div class="config-bloco">
@@ -147,6 +150,7 @@ function modalConfig() {
   }));
   $("#pdf-preto", m).onchange = (e) => Quadros.config.definir("pdfPreto", e.target.checked);
   $("#caneta-pressao", m).onchange = (e) => Quadros.config.definir("pressao", e.target.checked);
+  $("#botao-caneta", m).onchange = (e) => Quadros.config.definir("botaoCaneta", e.target.value);
   if (!ANDROID_APP) {
     desenharAtalhosQuadro(m);
     $("#atalhos-padrao", m).onclick = () => {

@@ -334,6 +334,61 @@ pub async fn exportar_png(nome: String, base64: String) -> R<Option<String>> {
     Ok(Some(format!("Imagens/Nissin Whiteboard/{}", destino.file_name().unwrap_or_default().to_string_lossy())))
 }
 
+/// Arquivo gerado na interface (o quadro em PDF), em base64: o usuário escolhe onde salvar.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn exportar_arquivo(nome: String, base64: String, ext: String) -> R<Option<String>> {
+    let filtro = match ext.as_str() {
+        "pdf" => "PDF",
+        "png" => "Imagem PNG",
+        _ => return Err("Formato não suportado.".into()),
+    };
+    let bytes = base64::engine::general_purpose::STANDARD.decode(base64.trim()).map_err(|e| e.to_string())?;
+    let sugestao: String = nome.chars().filter(|c| !r#"\/:*?"<>|"#.contains(*c)).collect();
+    let Some(destino) = rfd::AsyncFileDialog::new()
+        .set_title("Exportar quadro")
+        .set_file_name(format!("{}.{ext}", sugestao.trim()))
+        .add_filter(filtro, &[ext.as_str()])
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    std::fs::write(destino.path(), bytes).map_err(|e| format!("Erro ao salvar: {e}"))?;
+    Ok(Some(destino.path().display().to_string()))
+}
+
+/// No Android: grava em Download/Nissin Whiteboard.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn exportar_arquivo(nome: String, base64: String, ext: String) -> R<Option<String>> {
+    if !["pdf", "png"].contains(&ext.as_str()) {
+        return Err("Formato não suportado.".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(base64.trim()).map_err(|e| e.to_string())?;
+    let limpo: String = nome.chars().filter(|c| !r#"\/:*?"<>|"#.contains(*c)).collect();
+    let pasta = PathBuf::from("/storage/emulated/0/Download/Nissin Whiteboard");
+    std::fs::create_dir_all(&pasta).map_err(|e| format!("Não foi possível criar a pasta: {e}"))?;
+    let mut destino = pasta.join(format!("{}.{ext}", limpo.trim()));
+    let mut n = 2;
+    while destino.exists() {
+        destino = pasta.join(format!("{} ({n}).{ext}", limpo.trim()));
+        n += 1;
+    }
+    std::fs::write(&destino, bytes).map_err(|e| format!("Erro ao salvar: {e}"))?;
+    Ok(Some(format!("Download/Nissin Whiteboard/{}", destino.file_name().unwrap_or_default().to_string_lossy())))
+}
+
+/// Modo apresentação: a janela em tela cheia (no celular o app já ocupa a tela).
+#[tauri::command]
+pub fn tela_cheia(janela: tauri::WebviewWindow, ativo: bool) -> R<()> {
+    #[cfg(desktop)]
+    janela.set_fullscreen(ativo).map_err(|e| e.to_string())?;
+    #[cfg(mobile)]
+    let _ = (janela, ativo);
+    Ok(())
+}
+
 // ---------- protocolo quadro:// ----------
 
 fn tipo_conteudo(arq: &str) -> &'static str {
@@ -463,4 +518,31 @@ mod testes {
         assert_eq!(caminho_pedido(base, "/12/a%2f.png"), None);
         assert_eq!(caminho_pedido(base, "/12"), None);
     }
+}
+
+// ---------- PDFs recebidos pelo "Compartilhar" / "Abrir com" do Android ----------
+
+#[derive(Serialize)]
+pub struct PdfRecebido {
+    nome: String,
+    base64: String,
+}
+
+/// A MainActivity copia o PDF recebido para <dados do app>/compartilhados. Devolve e apaga.
+#[tauri::command]
+pub fn pdfs_recebidos(app: tauri::AppHandle) -> R<Vec<PdfRecebido>> {
+    let Ok(base) = app.path().app_data_dir() else { return Ok(Vec::new()) };
+    let Ok(ler) = std::fs::read_dir(base.join("compartilhados")) else { return Ok(Vec::new()) };
+    let mut v = Vec::new();
+    for e in ler.flatten() {
+        let nome = e.file_name().to_string_lossy().to_string();
+        if nome.starts_with('.') || !nome.to_lowercase().ends_with(".pdf") {
+            continue;
+        }
+        if let Ok(bytes) = std::fs::read(e.path()) {
+            let _ = std::fs::remove_file(e.path());
+            v.push(PdfRecebido { nome, base64: base64::engine::general_purpose::STANDARD.encode(bytes) });
+        }
+    }
+    Ok(v)
 }

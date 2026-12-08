@@ -179,6 +179,36 @@
     return questoes;
   }
 
+  /** Onde cada questão pode começar no PDF (para ir até ela no quadro): linhas que começam com
+   *  "12." / "12-" / "12)" na margem de uma coluna. Sem exigir sequência (PDFs com várias matérias
+   *  recomeçam do 1 e têm colunas). Devolve [[n, pág, fração da altura a partir do topo, coluna], ...] em ordem de leitura. */
+  const INICIO_QQ = /^(\d{1,3})\s*(?:[-–)]\s*\S|\.(?!\d)\s*\S.{2,})/;
+  function acharQuestoes(paginas) {
+    const achadas = [];
+    for (const p of paginas) {
+      const daPag = [];
+      for (const l of p.linhas) {
+        // Cada bloco da linha (as duas colunas podem cair na mesma linha): começa no início
+        // ou depois de um espaço grande.
+        const tr = l.trechos;
+        for (let i = 0; i < tr.length; i++) {
+          const t = tr[i];
+          if (i && t.x - (tr[i - 1].x + tr[i - 1].w) < 15) continue;
+          let j = i + 1;
+          while (j < tr.length && tr[j].x - (tr[j - 1].x + tr[j - 1].w) < 15) j++;
+          const m = tr.slice(i, j).map((x) => x.s).join(" ").trim().match(INICIO_QQ);
+          if (!m) continue;
+          const col = t.x < p.w * 0.2 ? 0 : Math.abs(t.x - p.w / 2) < p.w * 0.08 ? 1 : -1;
+          if (col < 0) continue;
+          daPag.push([Number(m[1]), p.pag, Math.round((1 - (l.y + l.h) / p.h) * 1000) / 1000, col]);
+        }
+      }
+      daPag.sort((a, b) => a[3] - b[3] || a[2] - b[2]);
+      for (const q of daPag) achadas.push(q);
+    }
+    return achadas;
+  }
+
   /** Lê um PDF já aberto pelo pdf.js. */
   async function analisarDocumento(doc, aoProgredir) {
     const paginas = [];
@@ -195,6 +225,11 @@
       tamanhos: paginas.map((p) => [Math.round(p.w), Math.round(p.h)]),
       listas: acharListas(paginas),
       resolucoes: acharResolucoes(paginas),
+      questoes: acharQuestoes(paginas),
+      // Texto de cada linha (para a busca no quadro): [pág, fração da altura a partir do topo, texto].
+      textos: paginas.flatMap((p) => p.linhas
+        .map((l) => [p.pag, Math.round((1 - (l.y + l.h) / p.h) * 1000) / 1000, l.trechos.map((t) => t.s).join(" ").replace(/\s+/g, " ").trim()])
+        .filter((l) => l[2])),
     };
   }
 
@@ -218,7 +253,7 @@
     return { listas, resolucao: achados.find((a) => a.tipo === "resolucao") || null };
   }
 
-  const api = { linhasDaPagina, acharListas, acharResolucoes, analisarDocumento, procurar };
+  const api = { linhasDaPagina, acharListas, acharResolucoes, acharQuestoes, analisarDocumento, procurar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.Gabarito = api;
 })(typeof window !== "undefined" ? window : globalThis);

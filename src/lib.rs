@@ -3,6 +3,7 @@
 
 mod controle;
 mod db;
+mod pacote;
 mod quadros;
 
 use tauri::Manager;
@@ -103,6 +104,8 @@ pub fn run() {
                 mostrar_erro(&format!("Não foi possível abrir os dados:\n{e}"));
                 e
             })?;
+            // Backup do conteúdo dos quadros (uma vez por dia) e lixeira com mais de 30 dias.
+            pacote::manutencao(&db);
             app.manage(quadros::Estado::new(db));
             #[cfg(desktop)]
             criar_icone_bandeja(app)?;
@@ -148,6 +151,21 @@ pub fn run() {
             quadros::guardar_pdf,
             quadros::ler_pdf_quadro,
             quadros::exportar_png,
+            quadros::exportar_arquivo,
+            quadros::pdfs_recebidos,
+            quadros::tela_cheia,
+            pacote::exportar_quadros,
+            pacote::ler_pacote,
+            pacote::aplicar_pacote,
+            pacote::listar_backups_quadros,
+            pacote::listar_lixeira,
+            pacote::restaurar_quadro,
+            pacote::apagar_de_vez,
+            pacote::backup_completo_config,
+            pacote::escolher_pasta_backup,
+            pacote::desligar_backup_completo,
+            pacote::backup_completo,
+            pacote::estudo_dos_quadros,
             controle::controle_listar,
             controle::controle_importar,
         ])
