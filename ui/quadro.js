@@ -1244,6 +1244,10 @@ const Quadros = (() => {
     return [...partes].join(" · ").slice(0, 20000);
   }
 
+  // Ao minimizar (o X do PC só minimiza) e antes de "Sair": salva o que estiver pendente.
+  window.__salvarTudo = () => salvar({ miniatura: true });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && ed) salvar(); });
+
   async function salvar({ miniatura = false } = {}) {
     if (!ed) return;
     clearTimeout(ed.timerSalvar);

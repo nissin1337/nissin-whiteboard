@@ -35,16 +35,92 @@ fn mostrar_erro(texto: &str) {
     eprintln!("{texto}");
 }
 
+/// Traz a janela de volta (de minimizada ou escondida) para a frente.
+#[cfg(desktop)]
+fn mostrar_janela(app: &tauri::AppHandle) {
+    if let Some(j) = app.get_webview_window("main") {
+        let _ = j.show();
+        let _ = j.unminimize();
+        let _ = j.set_focus();
+    }
+}
+
+/// Ícone ao lado do relógio: clicar abre a janela; o menu tem "Abrir" e "Sair" (fecha de verdade).
+#[cfg(desktop)]
+fn criar_icone_bandeja(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let abrir = MenuItem::with_id(app, "abrir", "Abrir", true, None::<&str>)?;
+    let sair = MenuItem::with_id(app, "sair", "Sair", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&abrir, &sair])?;
+    let mut icone = TrayIconBuilder::with_id("principal")
+        .tooltip("Nissin Whiteboard")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, ev| match ev.id.as_ref() {
+            "abrir" => mostrar_janela(app),
+            "sair" => sair_salvando(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, ev| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                mostrar_janela(tray.app_handle());
+            }
+        });
+    if let Some(i) = app.default_window_icon() {
+        icone = icone.icon(i.clone());
+    }
+    icone.build(app)?;
+    Ok(())
+}
+
+/// "Sair": salva o quadro aberto e fecha o app (se a interface não responder, fecha em 3 s).
+#[cfg(desktop)]
+fn sair_salvando(app: &tauri::AppHandle) {
+    if let Some(j) = app.get_webview_window("main") {
+        let _ = j.eval("(async () => { try { if (window.__salvarTudo) await window.__salvarTudo(); } finally { window.__TAURI__.core.invoke('sair'); } })()");
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        app.exit(0);
+    });
+}
+
+#[tauri::command]
+fn sair(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _pasta| mostrar_janela(app)));
+    let app = builder
         .setup(|app| {
             let db = pasta_dados(app).and_then(|p| db::Db::abrir(&p)).map_err(|e| {
                 mostrar_erro(&format!("Não foi possível abrir os dados:\n{e}"));
                 e
             })?;
             app.manage(quadros::Estado::new(db));
+            #[cfg(desktop)]
+            criar_icone_bandeja(app)?;
             Ok(())
+        })
+        // No PC, o X só minimiza (o app continua aberto). Para fechar de verdade: ícone perto do relógio → Sair.
+        .on_window_event(|janela, ev| {
+            #[cfg(desktop)]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                api.prevent_close();
+                // Minimiza logo depois (durante o próprio pedido de fechar, o Windows ignora).
+                let j = janela.clone();
+                let _ = janela.run_on_main_thread(move || {
+                    let _ = j.minimize();
+                });
+            }
+            #[cfg(mobile)]
+            let _ = (janela, ev);
         })
         // Arquivos dos quadros: http://quadro.localhost/<id>/<arquivo>
         .register_uri_scheme_protocol("quadro", quadros::protocolo)
@@ -55,6 +131,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            sair,
             quadros::plataforma,
             quadros::listar_quadros,
             quadros::criar_quadro,
