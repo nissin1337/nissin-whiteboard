@@ -5029,6 +5029,7 @@ const Quadros = (() => {
     if (ed === e) ed = null;
     document.querySelector(".app").classList.remove("modo-quadro");
     lista.itens = null;
+    sincronizarNuvem(false); // o quadro fechado vai para a nuvem (e recebe o que mudou nele lá)
   }
 
   async function voltarParaLista() {
@@ -5069,6 +5070,128 @@ const Quadros = (() => {
   // ======================================================================
   // Levar quadros para outro aparelho (arquivo .nissin) e backups automáticos
   // ======================================================================
+  // ---------------------------------------------------------------------
+  // Sincronização automática pela nuvem (Cloudflare): ao abrir o app, a cada 3 minutos,
+  // ao fechar um quadro e quando o app volta para a frente.
+  // ---------------------------------------------------------------------
+  let nuvemLigada = null; // null = ainda não sabe
+  let nuvemErro = "";
+  let nuvemRodando = null; // a sincronização em andamento (uma por vez)
+  async function sincronizarNuvem(manual) {
+    if (!window.__TAURI__) return null;
+    if (nuvemLigada === false && !manual) return null;
+    if (nuvemRodando) {
+      if (!manual) return nuvemRodando;
+      await nuvemRodando.catch(() => {}); // espera a automática e roda de novo
+    }
+    nuvemRodando = rodarSincronizacao(manual);
+    try { return await nuvemRodando; } finally { nuvemRodando = null; }
+  }
+  async function rodarSincronizacao(manual) {
+    const botao = document.getElementById("qd-sync");
+    if (botao) botao.classList.add("sincronizando");
+    try {
+      const r = await invoke("sincronizar", { aberto: ed ? ed.id : null });
+      nuvemLigada = !!r.ligado;
+      nuvemErro = "";
+      if (r.conflitos) avisar(`${r.conflitos} quadro(s) foram editados nos dois aparelhos: a versão do outro ficou como “… (outro aparelho)”.`);
+      if (manual && r.ligado) {
+        const partes = [];
+        if (r.enviados) partes.push(`${r.enviados} enviado(s)`);
+        if (r.recebidos) partes.push(`${r.recebidos} recebido(s)`);
+        if (r.excluidos) partes.push(`${r.excluidos} apagado(s)`);
+        avisar(partes.length ? `Sincronizado: ${partes.join(", ")}.` : "Tudo sincronizado.");
+      }
+      if (r.mudaram && r.mudaram.length && !ed && ui.aba === "quadros") {
+        lista.itens = null;
+        desenharLista(document.getElementById("pagina"));
+      }
+      return r;
+    } catch (erro) {
+      nuvemErro = String(erro);
+      if (manual) avisar("Não foi possível sincronizar: " + nuvemErro, true);
+      else console.warn("sincronização:", erro);
+      return null;
+    } finally {
+      const b = document.getElementById("qd-sync");
+      if (b) {
+        b.classList.remove("sincronizando");
+        b.classList.toggle("erro", !!nuvemErro);
+        b.title = nuvemErro ? `Sincronização com erro: ${nuvemErro}` : "Outro aparelho: sincronização, exportar/importar e backups";
+      }
+    }
+  }
+  if (window.__TAURI__) {
+    setTimeout(() => sincronizarNuvem(false), 3000);
+    setInterval(() => { if (!document.hidden) sincronizarNuvem(false); }, 3 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) sincronizarNuvem(false); });
+  }
+
+  /** Parte "Sincronização automática" da tela Outro aparelho. */
+  async function blocoNuvem(m) {
+    const alvo = m.querySelector("[data-nuvem]");
+    if (!alvo) return;
+    let c;
+    try { c = await invoke("sinc_config"); } catch { alvo.remove(); return; }
+    nuvemLigada = c.ligado;
+    const ag = () => blocoNuvem(m);
+    if (!c.ligado) {
+      alvo.innerHTML = `<h3>Sincronização automática</h3>
+        <p class="suave">Com ela ligada, os quadros ficam iguais em todos os aparelhos (pela nuvem da Cloudflare). Cole aqui o código de conexão, que começa com <b>NISSIN-SINC:</b>.</p>
+        <div class="qd-nuvem-linha"><input class="campo" data-nv-cod placeholder="NISSIN-SINC:…" autocomplete="off" spellcheck="false"><button class="botao primario" data-nv-ligar>Conectar</button></div>`;
+      const campo = alvo.querySelector("[data-nv-cod]");
+      campo.onkeydown = (e) => e.stopPropagation();
+      alvo.querySelector("[data-nv-ligar]").onclick = async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        b.textContent = "Conectando…";
+        try {
+          await invoke("sinc_ligar", { codigo: campo.value });
+          nuvemLigada = true;
+          avisar("Sincronização ligada. Enviando e recebendo os quadros…");
+          await ag();
+          await sincronizarNuvem(true);
+          await ag();
+        } catch (erro) {
+          avisar(String(erro), true);
+          b.disabled = false;
+          b.textContent = "Conectar";
+        }
+      };
+      return;
+    }
+    const ultima = c.ultima ? `Última vez: ${quando(c.ultima)}.` : "Ainda não sincronizou.";
+    alvo.innerHTML = `<h3>Sincronização automática <span class="qd-nuvem-ok">ligada</span></h3>
+      <p class="suave">${ultima}${nuvemErro ? ` <span class="qd-nuvem-erro">${esc(nuvemErro)}</span>` : ""} Sincroniza sozinha ao abrir o app, a cada 3 minutos e ao fechar um quadro.</p>
+      <div class="linha-botoes"><button class="botao" data-nv-agora>${svg("sincronizar")}Sincronizar agora</button>
+        <button class="botao" data-nv-mostrar>Código para outro aparelho</button>
+        <button class="botao fantasma" data-nv-desligar>Desligar</button></div>
+      <div data-nv-codigo hidden>
+        <p class="suave">Cole este código no outro aparelho (Outro aparelho → Sincronização automática). Ele dá acesso aos seus quadros: mande só para você mesmo.</p>
+        <textarea class="campo qd-nuvem-cod" readonly rows="3">${esc(c.codigo || "")}</textarea>
+        <div class="linha-botoes"><button class="botao" data-nv-copiar>Copiar</button></div></div>`;
+    alvo.querySelector("[data-nv-agora]").onclick = async (e) => {
+      e.currentTarget.disabled = true;
+      await sincronizarNuvem(true);
+      ag();
+    };
+    alvo.querySelector("[data-nv-mostrar]").onclick = () => { alvo.querySelector("[data-nv-codigo]").hidden = false; };
+    alvo.querySelector("[data-nv-copiar]").onclick = async () => {
+      const t = alvo.querySelector("textarea");
+      try { await navigator.clipboard.writeText(t.value); }
+      catch { t.select(); document.execCommand("copy"); }
+      avisar("Código copiado.");
+    };
+    alvo.querySelector("[data-nv-desligar]").onclick = async (e) => {
+      const b = e.currentTarget;
+      if (b.dataset.confirma !== "1") { b.dataset.confirma = "1"; b.textContent = "Toque de novo para desligar"; return; }
+      await invoke("sinc_desligar");
+      nuvemLigada = false;
+      avisar("Sincronização desligada neste aparelho (os quadros daqui continuam aqui).");
+      ag();
+    };
+  }
+
   function modalSincronizar() {
     const m = abrirModal(`<h2>Levar quadros para outro aparelho</h2>
       <p class="subtitulo">Exporte os quadros num arquivo <b>.nissin</b> (com os PDFs e as anotações), passe para o outro aparelho (Drive, WhatsApp, cabo…) e importe lá. Quadros com o mesmo nome são atualizados.</p>
@@ -5077,10 +5200,12 @@ const Quadros = (() => {
         <button class="qd-menu-item" data-s="importar">${svg("inserir")}<span><b>Importar um arquivo .nissin</b><small>Você escolhe quais quadros entram</small></span></button>
         <button class="qd-menu-item" data-s="backup">${svg("relogio")}<span><b>Restaurar um backup automático</b><small>O app guarda o conteúdo dos quadros uma vez por dia (últimos 14 dias)</small></span></button>
       </div>
+      <div class="config-bloco qd-sync-completo" data-nuvem></div>
       ${ANDROID ? "" : `<div class="config-bloco qd-sync-completo" data-backup-completo></div>`}
       <div class="rodape-modal"><button class="botao fantasma" data-fechar>Fechar</button></div>`);
     m.querySelector("[data-fechar]").onclick = fecharModal;
     blocoBackupCompleto(m);
+    blocoNuvem(m);
     m.querySelectorAll("[data-s]").forEach((b) => (b.onclick = async () => {
       const s = b.dataset.s;
       if (s === "exportar") {

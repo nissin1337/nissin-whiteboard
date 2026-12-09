@@ -229,6 +229,170 @@ impl Db {
     }
 }
 
+// ---------- sincronização na nuvem (estado local de cada quadro) ----------
+
+/// Um quadro daqui, como a sincronização enxerga: na lista ("q") ou na lixeira ("l").
+pub struct ItemSinc {
+    pub id: i64,
+    pub nome: String,
+    pub estado: &'static str,
+    /// (uid, etag, assinatura) da última sincronização.
+    pub sinc: Option<(String, String, String)>,
+}
+
+/// Conteúdo completo de um quadro (na lista ou na lixeira) para enviar.
+pub struct QuadroEnvio {
+    pub nome: String,
+    pub criado: String,
+    pub atualizado: String,
+    pub dados: String,
+    pub miniatura: String,
+    pub texto: String,
+}
+
+impl Db {
+    fn garantir_sinc(&self) -> rusqlite::Result<()> {
+        self.garantir_lixeira()?;
+        self.conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sinc (
+                id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE,
+                etag TEXT NOT NULL DEFAULT '', assinatura TEXT NOT NULL DEFAULT ''
+            );",
+        )
+    }
+
+    /// Quadros da lista e da lixeira, e (à parte) os já sincronizados que foram apagados de vez.
+    pub fn itens_sinc(&self) -> rusqlite::Result<(Vec<ItemSinc>, Vec<(i64, String, String)>)> {
+        self.garantir_sinc()?;
+        let mut itens = Vec::new();
+        for (tabela, estado) in [("quadros", "q"), ("lixeira", "l")] {
+            let mut st = self.conn.prepare(&format!(
+                "SELECT t.id, t.nome, s.uid, s.etag, s.assinatura FROM {tabela} t LEFT JOIN sinc s ON s.id = t.id"
+            ))?;
+            let linhas = st.query_map([], |r| {
+                let uid: Option<String> = r.get(2)?;
+                Ok(ItemSinc {
+                    id: r.get(0)?,
+                    nome: r.get(1)?,
+                    estado,
+                    sinc: match uid {
+                        Some(u) => Some((u, r.get(3)?, r.get(4)?)),
+                        None => None,
+                    },
+                })
+            })?;
+            for l in linhas {
+                itens.push(l?);
+            }
+        }
+        let mut st = self.conn.prepare(
+            "SELECT id, uid, etag FROM sinc WHERE id NOT IN (SELECT id FROM quadros) AND id NOT IN (SELECT id FROM lixeira)",
+        )?;
+        let apagados = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok((itens, apagados))
+    }
+
+    pub fn quadro_envio(&self, id: i64) -> rusqlite::Result<Option<QuadroEnvio>> {
+        self.garantir_sinc()?;
+        for tabela in ["quadros", "lixeira"] {
+            let q = self
+                .conn
+                .query_row(
+                    &format!("SELECT nome, criado, atualizado, dados, miniatura, texto FROM {tabela} WHERE id = ?1"),
+                    [id],
+                    |r| {
+                        Ok(QuadroEnvio {
+                            nome: r.get(0)?,
+                            criado: r.get(1)?,
+                            atualizado: r.get(2)?,
+                            dados: r.get(3)?,
+                            miniatura: r.get(4)?,
+                            texto: r.get(5)?,
+                        })
+                    },
+                )
+                .optional()?;
+            if q.is_some() {
+                return Ok(q);
+            }
+        }
+        Ok(None)
+    }
+
+    /// "q", "l" ou None (não existe mais).
+    pub fn onde_esta(&self, id: i64) -> rusqlite::Result<Option<&'static str>> {
+        self.garantir_sinc()?;
+        if self.conn.query_row("SELECT 1 FROM quadros WHERE id = ?1", [id], |_| Ok(())).optional()?.is_some() {
+            return Ok(Some("q"));
+        }
+        if self.conn.query_row("SELECT 1 FROM lixeira WHERE id = ?1", [id], |_| Ok(())).optional()?.is_some() {
+            return Ok(Some("l"));
+        }
+        Ok(None)
+    }
+
+    /// Assinatura do estado atual (muda quando o quadro é editado, renomeado, excluído ou restaurado).
+    pub fn assinatura_sinc(&self, id: i64) -> rusqlite::Result<String> {
+        Ok(match self.onde_esta(id)? {
+            None => String::new(),
+            Some(e) => {
+                let tabela = if e == "q" { "quadros" } else { "lixeira" };
+                let (nome, atualizado): (String, String) =
+                    self.conn.query_row(&format!("SELECT nome, atualizado FROM {tabela} WHERE id = ?1"), [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                format!("{e}|{nome}|{atualizado}")
+            }
+        })
+    }
+
+    pub fn gravar_sinc(&self, id: i64, uid: &str, etag: &str) -> rusqlite::Result<()> {
+        self.garantir_sinc()?;
+        let assinatura = self.assinatura_sinc(id)?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO sinc (id, uid, etag, assinatura) VALUES (?1, ?2, ?3, ?4)",
+            params![id, uid, etag, assinatura],
+        )?;
+        Ok(())
+    }
+
+    pub fn esquecer_sinc(&self, id: i64) -> rusqlite::Result<()> {
+        self.garantir_sinc()?;
+        self.conn.execute("DELETE FROM sinc WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn tem_sinc(&self) -> rusqlite::Result<bool> {
+        self.garantir_sinc()?;
+        Ok(self.conn.query_row("SELECT COUNT(*) FROM sinc", [], |r| r.get::<_, i64>(0))? > 0)
+    }
+
+    /// Grava a versão que veio da nuvem: atualiza o quadro (tirando da lixeira se preciso)
+    /// ou cria um novo. Devolve o id local.
+    pub fn aplicar_da_nuvem(&self, id: Option<i64>, q: &QuadroEnvio) -> Result<i64, String> {
+        self.garantir_sinc().map_err(|e| e.to_string())?;
+        if let Some(id) = id {
+            if self.onde_esta(id).map_err(|e| e.to_string())? == Some("l") {
+                self.restaurar_da_lixeira(id)?;
+            }
+            if self.onde_esta(id).map_err(|e| e.to_string())? == Some("q") {
+                self.conn
+                    .execute(
+                        "UPDATE quadros SET nome = ?2, dados = ?3, miniatura = ?4, texto = ?5, atualizado = ?6 WHERE id = ?1",
+                        params![id, q.nome, q.dados, q.miniatura, q.texto, q.atualizado],
+                    )
+                    .map_err(|e| e.to_string())?;
+                return Ok(id);
+            }
+        }
+        self.conn
+            .execute(
+                "INSERT INTO quadros (nome, criado, atualizado, dados, miniatura, texto) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![q.nome, q.criado, q.atualizado, q.dados, q.miniatura, q.texto],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(self.conn.last_insert_rowid())
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;

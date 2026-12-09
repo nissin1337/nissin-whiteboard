@@ -4,6 +4,7 @@
 mod controle;
 mod db;
 mod pacote;
+mod sinc;
 mod quadros;
 
 use tauri::Manager;
@@ -166,6 +167,10 @@ pub fn run() {
             pacote::desligar_backup_completo,
             pacote::backup_completo,
             pacote::estudo_dos_quadros,
+            sinc::sinc_config,
+            sinc::sinc_ligar,
+            sinc::sinc_desligar,
+            sinc::sincronizar,
             controle::controle_listar,
             controle::controle_importar,
         ])
