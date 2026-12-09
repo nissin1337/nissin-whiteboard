@@ -630,7 +630,6 @@ const Quadros = (() => {
     posicionarContexto();
     const z = ed.raiz.querySelector("[data-zoom]");
     if (z) z.textContent = `${Math.round(ed.cam.z * 100)}%`;
-    atualizarZoombar();
     ed.camSuja = true;
     agendarSalvar(1500);
   }
@@ -809,67 +808,84 @@ const Quadros = (() => {
   }
 
   // ----------------------------------------------------------------------
-  // Barra de zoom (canto de baixo, à direita): aproxima e afasta sempre pelo
-  // meio da tela, sem depender de onde está o ponteiro do mouse.
+  // Barra de rolagem horizontal (embaixo): aparece quando a página não cabe
+  // na largura (zoom) e leva a tela para os lados.
   // ----------------------------------------------------------------------
-  const LN_MIN = Math.log(ZOOM_MIN), LN_MAX = Math.log(ZOOM_MAX);
-  /** Zoom → posição na trilha (0 = embaixo, 1 = em cima); escala logarítmica, como o zoom é sentido. */
-  const zoomParaFracao = (z) => (Math.log(z) - LN_MIN) / (LN_MAX - LN_MIN);
-  const fracaoParaZoom = (f) => Math.exp(LN_MIN + limitar(f, 0, 1) * (LN_MAX - LN_MIN));
-
-  function atualizarZoombar() {
-    const r = ed && ed.raiz.querySelector("[data-zoombar]");
-    if (!r) return;
-    const trilho = r.querySelector(".qd-zb-trilho"), H = trilho.clientHeight;
-    if (!H) return;
-    r.querySelector(".qd-zb-cursor").style.top = `${((1 - zoomParaFracao(ed.cam.z)) * H).toFixed(1)}px`;
-    r.querySelector(".qd-zb-cem").style.top = `${((1 - zoomParaFracao(1)) * H).toFixed(1)}px`;
-    r.querySelector(".qd-zb-num").textContent = `${Math.round(ed.cam.z * 100)}%`;
+  /** Faixa horizontal que a tela percorre (a mesma de prenderCamera). */
+  function faixaRolagemH() {
+    let x0 = 0, x1 = PAG_W;
+    const b = caixaDe(ed.doc.els);
+    if (b) { x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + b.w); }
+    const m = 40 / ed.cam.z, vw = ed.w / ed.cam.z;
+    return { x0: x0 - m, total: x1 - x0 + 2 * m, vw };
   }
 
-  function ligarZoombar() {
-    const r = ed.raiz.querySelector("[data-zoombar]");
+  function medidasCursorH(f, W) {
+    let larg = Math.min(W, (W * f.vw) / f.total);
+    let esq = (W * (ed.cam.x - f.x0)) / f.total;
+    if (larg < ROL_MIN) { esq += larg / 2 - ROL_MIN / 2; larg = ROL_MIN; }
+    return { esq: limitar(esq, 0, W - larg), larg };
+  }
+
+  function atualizarRolagemH() {
+    const r = ed && ed.raiz.querySelector("[data-rolagem-h]");
     if (!r) return;
-    const trilho = r.querySelector(".qd-zb-trilho");
+    const f = faixaRolagemH();
+    const cabe = f.vw >= f.total - 0.5;
+    r.classList.toggle("cabe-tudo", cabe);
+    ed.raiz.classList.toggle("com-rolagem-h", !cabe);
+    if (cabe) return;
+    const trilho = r.querySelector(".qd-rolh-trilho"), W = trilho.clientWidth;
+    if (!W) return;
+    const c = medidasCursorH(f, W);
+    const cursor = r.querySelector(".qd-rolh-cursor");
+    cursor.style.left = `${c.esq}px`;
+    cursor.style.width = `${c.larg}px`;
+  }
+
+  function ligarRolagemH() {
+    const r = ed.raiz.querySelector("[data-rolagem-h]");
+    if (!r) return;
+    const trilho = r.querySelector(".qd-rolh-trilho");
     let arraste = null;
-    const irPara = (clientY) => {
-      const t = trilho.getBoundingClientRect();
-      let z = fracaoParaZoom(1 - (clientY - t.top) / t.height);
-      if (Math.abs(Math.log(z)) < 0.035) z = 1; // gruda em 100%
-      definirZoom(z); // sem ponto: usa o meio da tela
+    const moverPara = (esq) => {
+      const W = trilho.clientWidth, f = faixaRolagemH(), c = medidasCursorH(f, W);
+      const centro = limitar(esq + c.larg / 2, 0, W);
+      ed.cam.x = f.x0 + (centro / W) * f.total - f.vw / 2;
+      camMudou();
     };
-    trilho.addEventListener("pointerdown", (e) => {
+    r.addEventListener("pointerdown", (e) => {
       if (!ed || e.button > 0) return;
       e.preventDefault();
       e.stopPropagation();
-      arraste = e.pointerId;
-      trilho.setPointerCapture(e.pointerId);
+      const t = trilho.getBoundingClientRect();
+      const c = medidasCursorH(faixaRolagemH(), t.width);
+      const x = e.clientX - t.left;
+      const pegou = x >= c.esq && x <= c.esq + c.larg ? x - c.esq : c.larg / 2;
+      arraste = { id: e.pointerId, pegou };
+      r.setPointerCapture(e.pointerId);
       r.classList.add("arrastando");
-      irPara(e.clientY);
+      moverPara(x - pegou);
     });
-    trilho.addEventListener("pointermove", (e) => {
-      if (ed && arraste === e.pointerId) irPara(e.clientY);
+    r.addEventListener("pointermove", (e) => {
+      if (!ed || !arraste || e.pointerId !== arraste.id) return;
+      moverPara(e.clientX - trilho.getBoundingClientRect().left - arraste.pegou);
     });
     const soltar = (e) => {
-      if (arraste !== e.pointerId) return;
+      if (!arraste || e.pointerId !== arraste.id) return;
       arraste = null;
       r.classList.remove("arrastando");
     };
-    trilho.addEventListener("pointerup", soltar);
-    trilho.addEventListener("pointercancel", soltar);
-    trilho.addEventListener("lostpointercapture", soltar);
-    r.querySelectorAll("[data-zb]").forEach((b) => {
-      b.addEventListener("pointerdown", (e) => e.stopPropagation());
-      b.onclick = () => zoomEm(b.dataset.zb === "mais" ? 1.25 : 0.8);
-    });
-    // Duplo clique na trilha: volta para 100%.
-    trilho.addEventListener("dblclick", () => definirZoom(1));
-    // Roda do mouse em cima da barra: zoom pelo meio da tela.
+    r.addEventListener("pointerup", soltar);
+    r.addEventListener("pointercancel", soltar);
+    r.addEventListener("lostpointercapture", soltar);
+    // A roda do mouse em cima da barra anda para os lados.
     r.addEventListener("wheel", (e) => {
       if (!ed) return;
       e.preventDefault();
-      const fator = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? ed.h : 1;
-      zoomEm(Math.exp((-e.deltaY * fator) / 400));
+      const fator = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? ed.w : 1;
+      ed.cam.x += ((e.deltaX || e.deltaY) * fator) / ed.cam.z;
+      camMudou();
     }, { passive: false });
     r.addEventListener("contextmenu", (e) => e.preventDefault());
   }
@@ -968,7 +984,7 @@ const Quadros = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     desenharFundo(ctx, ed.w, ed.h, ed.cam, ed.doc.fundo, numPaginas(ed.doc.els, ed.doc.paginas));
     atualizarRolagem();
-    atualizarZoombar();
+    atualizarRolagemH();
     ctx.setTransform(dpr * z, 0, 0, dpr * z, -x * z * dpr, -y * z * dpr);
     const v = visivel();
     const ocultos = ed.g && ed.g.ocultos;
@@ -3858,7 +3874,6 @@ const Quadros = (() => {
     ed.doc.marcadores = m.includes(pag) ? m.filter((p) => p !== pag) : [...m, pag].sort((a, b) => a - b);
     agendarSalvar();
     atualizarRolagem(true);
-    atualizarZoombar();
   }
 
   /** Onde as questões começam nos PDFs do quadro (para "Ir à questão"). Os quadros antigos não têm:
@@ -4899,10 +4914,8 @@ const Quadros = (() => {
         <div class="qd-rolagem" data-rolagem title="Arraste para percorrer as páginas">
           <div class="qd-rol-trilho"><div class="qd-rol-marcas"></div><div class="qd-rol-cursor"><span class="qd-rol-num"></span></div></div>
         </div>
-        <div class="qd-zoombar" data-zoombar title="Zoom pelo meio da tela (arraste; duplo clique volta a 100%)">
-          <button data-zb="mais" title="Aproximar">+</button>
-          <div class="qd-zb-trilho"><i class="qd-zb-cem"></i><div class="qd-zb-cursor"><span class="qd-zb-num"></span></div></div>
-          <button data-zb="menos" title="Afastar">−</button>
+        <div class="qd-rolagem-h cabe-tudo" data-rolagem-h title="Arraste para mover a tela para os lados">
+          <div class="qd-rolh-trilho"><div class="qd-rolh-cursor"></div></div>
         </div>
         <div class="qd-opcoes" hidden></div>
         <div class="qd-contexto" hidden></div>
@@ -5024,7 +5037,7 @@ const Quadros = (() => {
       if (el && (el.t === "texto" || el.t === "nota" || el.t === "forma")) editarTexto(el);
     });
     ligarRolagem();
-    ligarZoombar();
+    ligarRolagemH();
     ed.observador = new ResizeObserver(() => redimensionarTela());
     ed.observador.observe(r.querySelector(".qd-area"));
     r.querySelectorAll("[data-ferramenta]").forEach((b) => (b.onclick = () => escolherFerramenta(b.dataset.ferramenta)));
