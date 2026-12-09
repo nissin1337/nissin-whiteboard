@@ -1,8 +1,9 @@
 # Servidor de sincronização dos quadros (Cloudflare Workers + D1, plano grátis).
-# Publicar: npx wrangler d1 create nissin-quadros     (põe o database_id abaixo)
-#           npx wrangler d1 execute nissin-quadros --remote --file esquema.sql
-#           npx wrangler secret put CHAVE              (a mesma chave que vai no app)
-#           npx wrangler deploy
+# Modelo: copie para wrangler.conta.toml (fica fora do git) e ponha lá o database_id da sua conta.
+# Publicar: npx wrangler d1 create nissin-quadros     (mostra o database_id)
+#           npx wrangler d1 execute nissin-quadros --remote --file esquema.sql -c wrangler.conta.toml
+#           npx wrangler secret put CHAVE -c wrangler.conta.toml   (a mesma chave que vai no app)
+#           npx wrangler deploy -c wrangler.conta.toml
 name = "nissin-sinc"
 main = "worker.js"
 compatibility_date = "2026-11-01"
@@ -12,4 +13,4 @@ preview_urls = false
 [[d1_databases]]
 binding = "BANCO"
 database_name = "nissin-quadros"
-database_id = "cccd2327-6f20-45ca-bdca-8265017919c8"
+database_id = "COLOQUE-AQUI-O-ID-DO-SEU-BANCO"
