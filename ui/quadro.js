@@ -630,6 +630,7 @@ const Quadros = (() => {
     posicionarContexto();
     const z = ed.raiz.querySelector("[data-zoom]");
     if (z) z.textContent = `${Math.round(ed.cam.z * 100)}%`;
+    atualizarZoombar();
     ed.camSuja = true;
     agendarSalvar(1500);
   }
@@ -807,6 +808,72 @@ const Quadros = (() => {
     r.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
+  // ----------------------------------------------------------------------
+  // Barra de zoom (canto de baixo, à direita): aproxima e afasta sempre pelo
+  // meio da tela, sem depender de onde está o ponteiro do mouse.
+  // ----------------------------------------------------------------------
+  const LN_MIN = Math.log(ZOOM_MIN), LN_MAX = Math.log(ZOOM_MAX);
+  /** Zoom → posição na trilha (0 = embaixo, 1 = em cima); escala logarítmica, como o zoom é sentido. */
+  const zoomParaFracao = (z) => (Math.log(z) - LN_MIN) / (LN_MAX - LN_MIN);
+  const fracaoParaZoom = (f) => Math.exp(LN_MIN + limitar(f, 0, 1) * (LN_MAX - LN_MIN));
+
+  function atualizarZoombar() {
+    const r = ed && ed.raiz.querySelector("[data-zoombar]");
+    if (!r) return;
+    const trilho = r.querySelector(".qd-zb-trilho"), H = trilho.clientHeight;
+    if (!H) return;
+    r.querySelector(".qd-zb-cursor").style.top = `${((1 - zoomParaFracao(ed.cam.z)) * H).toFixed(1)}px`;
+    r.querySelector(".qd-zb-cem").style.top = `${((1 - zoomParaFracao(1)) * H).toFixed(1)}px`;
+    r.querySelector(".qd-zb-num").textContent = `${Math.round(ed.cam.z * 100)}%`;
+  }
+
+  function ligarZoombar() {
+    const r = ed.raiz.querySelector("[data-zoombar]");
+    if (!r) return;
+    const trilho = r.querySelector(".qd-zb-trilho");
+    let arraste = null;
+    const irPara = (clientY) => {
+      const t = trilho.getBoundingClientRect();
+      let z = fracaoParaZoom(1 - (clientY - t.top) / t.height);
+      if (Math.abs(Math.log(z)) < 0.035) z = 1; // gruda em 100%
+      definirZoom(z); // sem ponto: usa o meio da tela
+    };
+    trilho.addEventListener("pointerdown", (e) => {
+      if (!ed || e.button > 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      arraste = e.pointerId;
+      trilho.setPointerCapture(e.pointerId);
+      r.classList.add("arrastando");
+      irPara(e.clientY);
+    });
+    trilho.addEventListener("pointermove", (e) => {
+      if (ed && arraste === e.pointerId) irPara(e.clientY);
+    });
+    const soltar = (e) => {
+      if (arraste !== e.pointerId) return;
+      arraste = null;
+      r.classList.remove("arrastando");
+    };
+    trilho.addEventListener("pointerup", soltar);
+    trilho.addEventListener("pointercancel", soltar);
+    trilho.addEventListener("lostpointercapture", soltar);
+    r.querySelectorAll("[data-zb]").forEach((b) => {
+      b.addEventListener("pointerdown", (e) => e.stopPropagation());
+      b.onclick = () => zoomEm(b.dataset.zb === "mais" ? 1.25 : 0.8);
+    });
+    // Duplo clique na trilha: volta para 100%.
+    trilho.addEventListener("dblclick", () => definirZoom(1));
+    // Roda do mouse em cima da barra: zoom pelo meio da tela.
+    r.addEventListener("wheel", (e) => {
+      if (!ed) return;
+      e.preventDefault();
+      const fator = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? ed.h : 1;
+      zoomEm(Math.exp((-e.deltaY * fator) / 400));
+    }, { passive: false });
+    r.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
   /** Nova página em branco depois da que está na tela; as de baixo descem. */
   function adicionarPagina() {
     const n = numPaginas(ed.doc.els, ed.doc.paginas), p = paginaAtual();
@@ -901,6 +968,7 @@ const Quadros = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     desenharFundo(ctx, ed.w, ed.h, ed.cam, ed.doc.fundo, numPaginas(ed.doc.els, ed.doc.paginas));
     atualizarRolagem();
+    atualizarZoombar();
     ctx.setTransform(dpr * z, 0, 0, dpr * z, -x * z * dpr, -y * z * dpr);
     const v = visivel();
     const ocultos = ed.g && ed.g.ocultos;
@@ -3790,6 +3858,7 @@ const Quadros = (() => {
     ed.doc.marcadores = m.includes(pag) ? m.filter((p) => p !== pag) : [...m, pag].sort((a, b) => a - b);
     agendarSalvar();
     atualizarRolagem(true);
+    atualizarZoombar();
   }
 
   /** Onde as questões começam nos PDFs do quadro (para "Ir à questão"). Os quadros antigos não têm:
@@ -4830,6 +4899,11 @@ const Quadros = (() => {
         <div class="qd-rolagem" data-rolagem title="Arraste para percorrer as páginas">
           <div class="qd-rol-trilho"><div class="qd-rol-marcas"></div><div class="qd-rol-cursor"><span class="qd-rol-num"></span></div></div>
         </div>
+        <div class="qd-zoombar" data-zoombar title="Zoom pelo meio da tela (arraste; duplo clique volta a 100%)">
+          <button data-zb="mais" title="Aproximar">+</button>
+          <div class="qd-zb-trilho"><i class="qd-zb-cem"></i><div class="qd-zb-cursor"><span class="qd-zb-num"></span></div></div>
+          <button data-zb="menos" title="Afastar">−</button>
+        </div>
         <div class="qd-opcoes" hidden></div>
         <div class="qd-contexto" hidden></div>
         <div class="qd-carregando" hidden><div class="qd-giro"></div><span></span></div>
@@ -4950,6 +5024,7 @@ const Quadros = (() => {
       if (el && (el.t === "texto" || el.t === "nota" || el.t === "forma")) editarTexto(el);
     });
     ligarRolagem();
+    ligarZoombar();
     ed.observador = new ResizeObserver(() => redimensionarTela());
     ed.observador.observe(r.querySelector(".qd-area"));
     r.querySelectorAll("[data-ferramenta]").forEach((b) => (b.onclick = () => escolherFerramenta(b.dataset.ferramenta)));

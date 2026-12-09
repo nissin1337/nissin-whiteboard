@@ -972,3 +972,45 @@ label.rotulo-campo { display: block; font-size: 13px; color: var(--suave); margi
 #qd-sync.sincronizando svg { animation: qd-girar 1s linear infinite; }
 #qd-sync.erro svg { color: var(--vermelho); }
 @keyframes qd-girar { to { transform: rotate(360deg); } }
+
+/* Barra de zoom (canto de baixo, à direita, embaixo da barra das páginas) */
+.qd-rolagem { bottom: 196px; }
+.qd-zoombar {
+  position: absolute; right: 4px; bottom: 14px; width: 24px; height: 170px; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  user-select: none; touch-action: none;
+}
+.qd-zoombar button {
+  width: 22px; height: 22px; flex: none; padding: 0; border-radius: 50%; cursor: pointer;
+  background: var(--cartao); border: 1px solid var(--borda); color: var(--suave);
+  font: 600 15px/1 var(--fonte-num); display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 4px rgba(5, 15, 30, .18);
+}
+.qd-zoombar button:hover { color: var(--texto); background: var(--cartao-2); }
+.qd-zb-trilho {
+  position: relative; flex: 1; width: 6px; border-radius: 3px; cursor: pointer;
+  background: rgba(128, 140, 160, .2);
+}
+.qd-zb-trilho::before { content: ""; position: absolute; inset: 0 -9px; } /* área de clique mais larga */
+.qd-zb-cem {
+  position: absolute; left: -3px; width: 12px; height: 2px; margin-top: -1px; border-radius: 1px;
+  background: rgba(128, 140, 160, .6); pointer-events: none;
+}
+.qd-zb-cursor {
+  position: absolute; left: -5px; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%;
+  background: var(--destaque); opacity: .8; pointer-events: none;
+  box-shadow: 0 1px 4px rgba(5, 15, 30, .3); transition: opacity .15s;
+}
+.qd-zoombar:hover .qd-zb-cursor, .qd-zoombar.arrastando .qd-zb-cursor { opacity: 1; }
+.qd-zb-num {
+  position: absolute; right: 22px; top: 50%; transform: translateY(-50%); pointer-events: none;
+  padding: 2px 7px; border-radius: 9px; white-space: nowrap;
+  background: var(--cartao); border: 1px solid var(--borda); color: var(--suave);
+  font: 600 11.5px var(--fonte-num); font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px rgba(5, 15, 30, .18); opacity: 0; transition: opacity .15s;
+}
+.qd-zoombar:hover .qd-zb-num, .qd-zoombar.arrastando .qd-zb-num { opacity: 1; }
+.qd-zoombar.arrastando .qd-zb-num { font-size: 15px; padding: 4px 10px; color: var(--texto); }
+/* Celular: zoom com dois dedos; a barra das páginas volta a ocupar a altura toda. */
+.android .qd-zoombar, .qd.sem-barras .qd-zoombar { display: none; }
+.android .qd-rolagem, .qd.sem-barras .qd-rolagem { bottom: 14px; }
