@@ -5151,6 +5151,7 @@ const Quadros = (() => {
           avisar("Sincronização ligada. Enviando e recebendo os quadros…");
           await ag();
           await sincronizarNuvem(true);
+          if (typeof window.agendarProgresso === "function") window.agendarProgresso(300); // Controle de Estudos: o progresso também
           await ag();
         } catch (erro) {
           avisar(String(erro), true);

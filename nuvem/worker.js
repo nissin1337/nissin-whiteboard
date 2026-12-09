@@ -10,9 +10,12 @@
 //   GET  /arquivos/<uid>            → nomes dos arquivos (páginas de PDF, imagens) do quadro
 //   GET  /arquivo/<uid>/<nome>      → o arquivo, em base64
 //   PUT  /arquivo/<uid>/<nome>      → grava o arquivo (corpo em base64)
+//   GET  /dado/<nome>               → um documento avulso (ex.: "progresso" do Controle de Estudos), com ETag
+//   PUT  /dado/<nome>               → grava; X-Base como no quadro ("novo", etag ou "*"); 412 se mudou
 //
 // O servidor não lê o conteúdo: só corta em pedaços e junta (o plano grátis dá pouco processamento).
 const UID = /^[a-f0-9]{32}$/;
+const DADO = /^[a-z0-9_-]{1,40}$/;
 const NOME = /^[\w.\-]{1,200}$/;
 const PEDACO = 600000; // caracteres por linha (no máximo ~1,8 MB em UTF-8; o limite do D1 é 2 MB)
 
@@ -112,6 +115,32 @@ export default {
         await gravarPartes(db, chave, await req.text());
         await db.prepare("INSERT OR IGNORE INTO arquivos (uid, nome) VALUES (?1, ?2)").bind(p[1], p[2]).run();
         return json({ ok: true });
+      }
+    }
+
+    if (p.length === 2 && p[0] === "dado" && DADO.test(p[1])) {
+      const nome = p[1];
+      const atual = await db.prepare("SELECT etag FROM dados WHERE nome = ?1").bind(nome).first("etag");
+      if (m === "GET") {
+        const texto = atual ? await lerPartes(db, `d/${nome}/${atual}`) : null;
+        if (texto === null) return json({ erro: "não existe" }, 404);
+        return new Response(texto, { headers: { "content-type": "application/json", etag: atual } });
+      }
+      if (m === "PUT") {
+        const base = req.headers.get("x-base");
+        if (base === null) return json({ erro: "falta X-Base" }, 400);
+        if (base !== "*" && (atual || "novo") !== base) return json({ erro: "mudou", etag: atual || "" }, 412);
+        const etag = crypto.randomUUID().replaceAll("-", "");
+        await gravarPartes(db, `d/${nome}/${etag}`, await req.text());
+        const r = atual
+          ? await db.prepare("UPDATE dados SET etag = ?2 WHERE nome = ?1 AND etag = ?3").bind(nome, etag, atual).run()
+          : await db.prepare("INSERT INTO dados (nome, etag) VALUES (?1, ?2) ON CONFLICT (nome) DO NOTHING").bind(nome, etag).run();
+        if (!r.meta.changes) {
+          await apagarPartes(db, `d/${nome}/${etag}`);
+          return json({ erro: "mudou" }, 412);
+        }
+        if (atual) await apagarPartes(db, `d/${nome}/${atual}`);
+        return json({ etag });
       }
     }
 

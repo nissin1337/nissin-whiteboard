@@ -12,8 +12,13 @@ CREATE TABLE IF NOT EXISTS arquivos (
   nome TEXT NOT NULL,
   PRIMARY KEY (uid, nome)
 );
+-- Documentos avulsos (ex.: progresso do Controle de Estudos).
+CREATE TABLE IF NOT EXISTS dados (
+  nome TEXT PRIMARY KEY,
+  etag TEXT NOT NULL
+);
 -- Conteúdo em pedaços (o D1 aceita no máximo 2 MB por linha).
--- chave: "q/<uid>/<etag>" para o quadro, "a/<uid>/<nome>" para um arquivo (em base64).
+-- chave: "q/<uid>/<etag>" para o quadro, "d/<nome>/<etag>" para um documento, "a/<uid>/<nome>" para um arquivo (em base64).
 CREATE TABLE IF NOT EXISTS partes (
   chave TEXT NOT NULL,
   n INTEGER NOT NULL,

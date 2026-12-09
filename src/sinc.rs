@@ -33,7 +33,7 @@ static TRAVA: Mutex<()> = Mutex::new(());
 
 // ---------------------------------------------------------------- cliente HTTP
 
-struct Nuvem {
+pub(crate) struct Nuvem {
     url: String,
     chave: String,
     agente: ureq::Agent,
@@ -70,7 +70,7 @@ struct QuadroNuvem {
 }
 
 /// Resultado do envio de um quadro: gravou (etag novo) ou a nuvem mudou antes.
-enum Envio {
+pub(crate) enum Envio {
     Ok(String),
     Mudou,
 }
@@ -84,7 +84,7 @@ fn erro_http(e: ureq::Error) -> String {
 }
 
 impl Nuvem {
-    fn new(url: &str, chave: &str) -> Self {
+    pub(crate) fn new(url: &str, chave: &str) -> Self {
         let agente = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(15))
             .timeout_read(Duration::from_secs(120))
@@ -148,6 +148,37 @@ impl Nuvem {
         base64::engine::general_purpose::STANDARD.decode(v.trim_ascii()).map_err(|_| format!("O arquivo {nome} veio corrompido da nuvem."))
     }
 
+    /// Documento avulso da nuvem (ex.: o progresso do Controle de Estudos): (texto, etag), ou None se não existe.
+    #[allow(dead_code)]
+    pub(crate) fn baixar_dado(&self, nome: &str) -> R<Option<(String, String)>> {
+        match self.pedido("GET", &format!("/dado/{nome}")).call() {
+            Ok(r) => {
+                let etag = r.header("etag").unwrap_or("").trim_matches('"').to_string();
+                Ok(Some((r.into_string().map_err(|e| e.to_string())?, etag)))
+            }
+            Err(ureq::Error::Status(404, _)) => Ok(None),
+            Err(e) => Err(erro_http(e)),
+        }
+    }
+
+    /// Grava um documento avulso. `base`: etag conhecido, "novo" ou "*".
+    #[allow(dead_code)]
+    pub(crate) fn enviar_dado(&self, nome: &str, base: &str, texto: &str) -> R<Envio> {
+        match self
+            .pedido("PUT", &format!("/dado/{nome}"))
+            .set("X-Base", base)
+            .set("Content-Type", "application/json")
+            .send_string(texto)
+        {
+            Ok(r) => {
+                let v: serde_json::Value = r.into_json().map_err(|e| e.to_string())?;
+                Ok(Envio::Ok(v["etag"].as_str().unwrap_or("").to_string()))
+            }
+            Err(ureq::Error::Status(412, _)) => Ok(Envio::Mudou),
+            Err(e) => Err(erro_http(e)),
+        }
+    }
+
     fn enviar_arquivo(&self, uid: &str, nome: &str, bytes: &[u8]) -> R<()> {
         let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
         self.pedido("PUT", &format!("/arquivo/{uid}/{nome}"))
@@ -186,7 +217,7 @@ fn novo_uid() -> String {
     s
 }
 
-fn ler_config(db: &Db) -> Option<(String, String)> {
+pub(crate) fn ler_config(db: &Db) -> Option<(String, String)> {
     Some((db.cfg_ler(CHAVE_URL)?, db.cfg_ler(CHAVE_SEGREDO)?))
 }
 
